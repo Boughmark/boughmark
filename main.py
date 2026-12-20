@@ -87,6 +87,16 @@ with archive() as db:
     INSERT INTO passkey_info(device) SELECT id FROM devices
       WHERE NOT EXISTS (SELECT 1 FROM passkey_info WHERE device=devices.id);
     CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,birth TEXT,place TEXT,death TEXT,source TEXT);
+    CREATE TABLE IF NOT EXISTS home_people(uid INTEGER PRIMARY KEY, person INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS forget_account_home AFTER DELETE ON accounts BEGIN
+      DELETE FROM home_people WHERE uid=old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS forget_person_home AFTER DELETE ON people BEGIN
+      DELETE FROM home_people WHERE person=old.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS forget_viewer_home AFTER DELETE ON shared WHEN old.kind='people' BEGIN
+      DELETE FROM home_people WHERE person=old.item AND uid IN (SELECT id FROM accounts WHERE role='viewer');
+    END;
     CREATE TABLE IF NOT EXISTS links(a INTEGER,b INTEGER,kind TEXT,PRIMARY KEY(a,b,kind));
     CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY,raw BLOB UNIQUE,mapping TEXT);
     CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,title TEXT,original BLOB,preview BLOB);
@@ -312,17 +322,48 @@ def consume(req, kind):
     return item[2]
 
 
+@app.post("/api/home-person")
+async def set_home_person(request: Request):
+    uid = auth(request)["id"]
+    body = await request.json()
+    require(isinstance(body, dict) and "person" in body, "Choose a home person.")
+    person = body["person"]
+    with archive() as db:
+        if person is None:
+            db.execute("delete from home_people where uid=?", (uid,))
+        else:
+            require(
+                type(person) is int
+                and 0 < person < 2**63
+                and db.execute(
+                    """select 1 from accounts a, people p where a.id=? and p.id=?
+                       and (a.role!='viewer' or exists
+                       (select 1 from shared where kind='people' and item=p.id))""",
+                    (uid, person),
+                ).fetchone(),
+                "Person unavailable.",
+                404,
+            )
+            db.execute(
+                "insert into home_people values(?,?) on conflict(uid) do update set person=excluded.person",
+                (uid, person),
+            )
+    return {"homePerson": person}
+
+
 @app.get("/api/status")
 async def status(request: Request):
     with archive() as db:
         uid = current_user(request)
         user = db.execute(
-            "select name,role from accounts where id=?", (uid,)
+            """select name,role,person from accounts left join home_people on uid=id where id=?""",
+            (uid,),
         ).fetchone()
         return {
             "setup": not db.execute("select 1 from accounts").fetchone(),
             "approvalRequired": guarded,
             "signed": bool(user),
+            "homePerson": user["person"] if user else None,
             "name": user["name"] if user else None,
             "role": user["role"] if user else None,
             "remaining": db.execute(

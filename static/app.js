@@ -315,7 +315,7 @@ function relatives(id) {
 function profile(id) {
   const p = person(id);
   modal(
-    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}${shareButton("people", id)}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${associated("people", id)}${Object.entries(
+    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${state.homePerson === id ? btn("setHome", "Clear home person") : btn("setHome:" + id, "Set as home person")}${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}${shareButton("people", id)}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${associated("people", id)}${Object.entries(
       relatives(id),
     )
       .map(([k, list]) =>
@@ -329,7 +329,7 @@ function profile(id) {
   );
 }
 function tree(id) {
-  const p = person(id) || anchorPerson();
+  const p = person(id) || person(state.homePerson) || anchorPerson();
   if (!p)
     return (
       heading("Archive", "Family tree", btn("new", "Add person", "action")) +
@@ -475,6 +475,21 @@ async function tag(id, pid) {
 async function action(key) {
   const [name, ...args] = key.split(":");
   const [id, pid] = args.map(Number);
+  if (name === "goHome") return render("tree", state.homePerson);
+  if (name === "setHome") {
+    const saved = await request(
+      "home-person",
+      JSON.stringify({ person: id ?? null }),
+    );
+    state.homePerson = saved.homePerson;
+    render("tree", id);
+    notice(
+      id
+        ? "Home person saved. Your tree will open here."
+        : "Home person cleared.",
+    );
+    return;
+  }
   if (
     [
       "join",

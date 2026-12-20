@@ -1,5 +1,11 @@
 # Release notes
 
+## v0.4.0-alpha
+
+- Choose **Set as home person** on a profile to center the tree there after every sign-in. Use **Home** to return after exploring, or **Center** to recenter the current selection.
+- Each account has its own choice. Clearing it restores automatic selection. Viewers can choose only shared profiles and lose the preference if sharing stops.
+- Back up the archive before upgrading. Rebuild the containers with Docker Compose. Startup adds the preference table automatically and existing accounts keep automatic selection until they choose a profile.
+
 ## v0.3.2-alpha
 
 - Keep siblings on their own side of a couple when the partner’s parents are visible. This prevents a sibling line from running through the partner’s branch.

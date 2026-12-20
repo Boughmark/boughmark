@@ -207,8 +207,8 @@ function branchMap(p) {
  <label class="depth"><select id="depth" aria-label="Generations">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${depth === n ? "selected" : ""}>Up to ${2 * n + 1} generations</option>`).join("")}</select></label>
  <div class="lookup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" autocomplete="off" placeholder="Find a person" aria-label="Find a person" aria-controls="list" aria-expanded="false"><section id="list" hidden></section></div>
  ${btn("new", "Add person", "action")}</div>
- <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="chart" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
- <div class="maptools">${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
+ <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="mapExtent"></div><div class="chart" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
+ <div class="maptools">${person(state.homePerson) ? btn("goHome", "Home") : ""}${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
  </div>`;
 }
 // Keep each stroke independent. An aligned only child needs no rail or bends.
@@ -252,8 +252,16 @@ function drawMap(fit = false) {
   chart.style.zoom = zoom;
   chart.style.width = width + "px";
   chart.style.height = height + "px";
-  chart.style.left = Math.max(0, (pan.clientWidth / zoom - width) / 2) + "px";
-  chart.style.top = Math.max(0, (pan.clientHeight / zoom - height) / 2) + "px";
+  // Reserve scroll room on both sides even when home is a leaf at the edge.
+  const f = $(".node.focus");
+  const home = !fit && +f.dataset.id === state.homePerson;
+  const extent = $(".mapExtent");
+  extent.style.width = home ? width * zoom + pan.clientWidth + "px" : "0";
+  extent.style.height = home ? height * zoom + pan.clientHeight + "px" : "0";
+  chart.style.left =
+    Math.max(0, (pan.clientWidth / zoom - (home ? 0 : width)) / 2) + "px";
+  chart.style.top =
+    Math.max(0, (pan.clientHeight / zoom - (home ? 0 : height)) / 2) + "px";
   for (const n of chart.querySelectorAll(".node"))
     n.style.marginLeft = +n.dataset.slot * step + 26 + "px";
   $("#scale").textContent = Math.round(zoom * 100) + "%";
@@ -307,11 +315,14 @@ function drawMap(fit = false) {
     }
   }
   svg.innerHTML = path.join("");
-  const f = $(".node.focus");
-  pan.scrollTo(
-    (f.offsetLeft + f.offsetWidth / 2) * zoom - pan.clientWidth / 2,
-    (f.offsetTop + f.offsetHeight / 2) * zoom - pan.clientHeight / 2,
-  );
+  const card = f.getBoundingClientRect(),
+    viewport = pan.getBoundingClientRect();
+  if (fit) pan.scrollTo(0, 0);
+  else
+    pan.scrollBy(
+      card.left + card.width / 2 - viewport.left - pan.clientWidth / 2,
+      card.top + card.height / 2 - viewport.top - pan.clientHeight / 2,
+    );
   let drag;
   pan.onpointerdown = (e) => {
     if (e.pointerType === "mouse" && !e.target.closest("button")) {

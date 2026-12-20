@@ -321,6 +321,10 @@ body main .workbench .pan {
   border-radius: 13px;
   gap: 2px;
 }
+body:has(.workbench) #toast {
+  bottom: 80px;
+  pointer-events: none;
+}
 .maptools button {
   padding: 8px 11px;
   font-size: 14px;
@@ -329,7 +333,7 @@ body main .workbench .pan {
 .maptools button:hover {
   background: var(--soft);
 }
-.maptools button:nth-child(3),
+.maptools button[data-do="smaller"],
 .maptools button:last-child {
   font-size: 20px;
   line-height: 18px;
@@ -402,7 +406,7 @@ body main .workbench .pan {
     right: 10px;
   }
   .maptools button {
-    padding: 7px 9px;
+    padding: 7px 6px;
   }
 }
 @media (max-width: 680px) {

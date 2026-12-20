@@ -294,6 +294,17 @@ def test(browser):
             )
     assert not errors, errors
     print("PASS original photo, tagging, citation, responsive views", flush=True)
+    click("Family tree")
+    p.locator("#find").fill("Eli")
+    p.locator("#list .person", has_text="Eli Orchard").click()
+    p.locator(".focus .person").click()
+    click("Set as home person")
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    p.locator('[data-do="goHome"]').wait_for()
+    p.locator(".node:not(.focus) .person").first.click()
+    p.locator(".focus", has_text="Zoë Orchard").wait_for()
+    click("Home")
+    p.locator(".focus", has_text="Eli Orchard").wait_for()
     click("Account settings")
     click("Security")
     click("Sign out")
@@ -307,6 +318,17 @@ def test(browser):
     time.sleep(31 - time.time() % 30)
     submit(totp.now())
     p.get_by_role("heading", name="Family tree", exact=True).wait_for()
+    p.locator(".focus", has_text="Eli Orchard").wait_for()
+    assert p.evaluate("""() => {
+      const pan=document.querySelector('.pan'), box=pan.getBoundingClientRect();
+      const f=document.querySelector('.focus').getBoundingClientRect();
+      return Math.abs(f.left+f.width/2-box.left-pan.clientWidth/2)<2 &&
+        Math.abs(f.top+f.height/2-box.top-pan.clientHeight/2)<2;
+    }""")
+    p.locator(".focus .person").click()
+    click("Clear home person")
+    p.locator('[data-do="goHome"]').wait_for(state="detached")
+    print("PASS centered home person after new sign-in and restart", flush=True)
     see("Setup 3/4")
     click("Account settings")
     click("Light")

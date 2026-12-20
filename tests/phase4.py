@@ -189,6 +189,15 @@ def trial(browser):
     v("connections/invite", {"label": "Guest"}, 403)
     a("family/share", dict(kind="people", item=1, on=True))
     a("family/share", dict(kind="photos", item=1, on=True))
+    v("home-person", {"person": 2}, 404)
+    v("home-person", {"person": True}, 404)
+    v("home-person", {"person": 1})
+    assert v("status")["homePerson"] == 1
+    assert a("status")["homePerson"] is None
+    a("family/share", dict(kind="people", item=1, on=False))
+    assert v("status")["homePerson"] is None
+    v("home-person", {"person": 1}, 404)
+    a("family/share", dict(kind="people", item=1, on=True))
     visible = v("archive")
     assert (
         len(visible["people"]) == 1
