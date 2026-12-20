@@ -457,3 +457,119 @@ body:has(.workbench) #toast {
     margin-top: 14px;
   }
 }
+.whole .node:has(.fold) .person {
+  padding-right: 27px;
+}
+.whole .node .fold {
+  min-height: 0;
+  position: absolute;
+  right: 3px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  background: var(--soft);
+  color: var(--highlight);
+  width: 22px;
+  height: 22px;
+  font: bold 16px/1 Arial;
+  display: grid;
+  place-items: center;
+}
+.whole .node .fold.up {
+  top: 4px;
+}
+.whole .node .fold.down {
+  bottom: 4px;
+}
+.whole .node .fold:is(:hover, [aria-expanded="false"]) {
+  background: #91dfbf;
+  color: #112b21;
+}
+.whole .node .fold:focus-visible {
+  outline-offset: 0;
+}
+.whole .mini .fold {
+  display: none;
+}
+.whole .crossingGap {
+  stroke: #111d1a;
+  stroke-width: 5;
+}
+:root[data-theme="light"] .whole .crossingGap {
+  stroke: #f2f5ee;
+}
+.whole .treeTitle button {
+  white-space: nowrap;
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .whole .treeTitle {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .whole .treeTitle button {
+    padding: 2px;
+  }
+  .whole .treeTitle h1 {
+    font-size: 16px;
+  }
+}
+
+.treeHint {
+  position: absolute;
+  left: 50%;
+  top: 80px;
+  transform: translateX(-50%);
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--quiet);
+  border-radius: 20px;
+  padding: 8px 15px;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.whole .mini .node {
+  height: var(--mark);
+  margin-top: calc((60px - var(--mark)) / 2);
+  border: none;
+  border-radius: calc(3 * var(--hairline));
+}
+.whole .mini .node .person {
+  padding: 0;
+  min-height: 0;
+  width: 100%;
+  cursor: zoom-in;
+  background: var(--quiet);
+  border-radius: inherit;
+}
+.whole .mini .node .person span {
+  display: none;
+}
+.whole .mini .node.focus .person,
+.whole .mini .node .person:hover {
+  background: var(--highlight);
+}
+.whole .mini .node.focus {
+  outline: calc(2 * var(--hairline)) solid var(--highlight);
+  outline-offset: var(--hairline);
+}
+.whole .mini .branch,
+.whole .mini .union {
+  stroke-width: var(--hairline);
+}
+.whole .mini .crossingGap {
+  stroke-width: calc(3 * var(--hairline));
+}
+.whole:has(.mini) .treeHint {
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 850px) {
+  .whole .treeHint {
+    top: auto;
+    bottom: 72px;
+  }
+}

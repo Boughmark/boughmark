@@ -103,6 +103,7 @@ async function start() {
   state = await request("status");
   if (state.signed) {
     depth = state.treeView.depth;
+    folded.clear();
     db = await request("archive");
     evidence = state.role === "owner" ? await request("research") : [];
     progress();
@@ -439,7 +440,8 @@ async function review(selected) {
   $("#plan").innerHTML =
     `<h2>Review import</h2><p>GEDCOM ${esc(info.version)} · ${info.count} people · ${info.links} relationships · ${info.media} media references</p>${info.media || info.extras.length ? `<p class="alert">${info.found} photo files · ${info.missing} unresolved paths. Remote URLs will not be fetched. ${esc(info.extras.join(", "))}</p>` : ""}<h3>${info.matches.length} possible duplicates</h3><p>Names are compared without accents or punctuation. Linking keeps the existing person’s details and adds relationships. Review dates and places before deciding.</p><form id="apply">${info.matches.map((m) => `<div class="panel match"><label>${esc([m.name, m.birth, m.place].filter(Boolean).join(" · "))}<select required name="${m.i}"><option value="">Choose how to import</option><option value="0">Keep as a separate person</option>${m.choices.map((c) => `<option value="${c.id}">Link to ${esc([c.name, c.birth, c.place].filter(Boolean).join(" · "))} (${c.id < 0 ? "file row " + -c.id : "#" + c.id})</option>`).join("")}</select></label></div>`).join("")}<button class="action">Save to archive</button></form>`;
 }
-function render(next, id) {
+function render(next, id, fit = false) {
+  overview = next === "tree" && depth === 0 && fit;
   dialog.close();
   page = next;
   $("nav").innerHTML = Object.entries({
@@ -461,10 +463,11 @@ function render(next, id) {
     $("#find").onclick = (e) => listPeople(e.target.value);
     $("#depth").onchange = (e) => {
       depth = Number(e.target.value);
+      folded.clear();
       saveView(state.treeView.zoom);
-      render("tree", +$(".focus").dataset.id);
+      render("tree", +$(".focus").dataset.id, depth === 0);
     };
-    drawMap();
+    drawMap(overview);
   }
   if ($("#query")) results();
   if ($("#gallery")) gallery();
@@ -479,6 +482,34 @@ async function tag(id, pid) {
 async function action(key) {
   const [name, ...args] = key.split(":");
   const [id, pid] = args.map(Number);
+  if (name === "fold") {
+    const branch = args.join(":");
+    const selector = `[data-do="fold:${branch}"]`;
+    const before = $(selector).getBoundingClientRect();
+    if (folded.has(branch)) folded.delete(branch);
+    else folded.add(branch);
+    render("tree", id);
+    const button = $(selector);
+    if (button) {
+      const after = button.getBoundingClientRect();
+      $(".pan").scrollBy(after.left - before.left, after.top - before.top);
+      button.focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (name === "expandAll") {
+    folded.clear();
+    return render("tree", +$(".focus").dataset.id, true);
+  }
+  if ((name === "profile" || name === "tree") && $(".chart.mini") && id) {
+    render("tree", id);
+    if (zoom < 0.6) {
+      autoScale = false;
+      zoom = 0.85;
+      drawMap();
+    }
+    return;
+  }
   if (name === "goHome") return render("tree", state.homePerson);
   if (name === "setHome") {
     const saved = await request(

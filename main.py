@@ -332,7 +332,7 @@ async def save_tree_view(request: Request):
     body = await request.json()
     require(isinstance(body, dict) and "zoom" in body, "Invalid tree view.")
     depth, zoom = body.get("depth"), body["zoom"]
-    require(type(depth) is int and 1 <= depth <= 4, "Invalid generation range.")
+    require(type(depth) is int and 0 <= depth <= 4, "Invalid generation range.")
     require(zoom is None or (type(zoom) is int and 15 <= zoom <= 180), "Invalid zoom.")
     with archive() as db:
         db.execute(
@@ -386,7 +386,10 @@ async def status(request: Request):
             "setup": not db.execute("select 1 from accounts").fetchone(),
             "approvalRequired": guarded,
             "signed": bool(user),
-            "treeView": {"depth": user["depth"] or 3, "zoom": user["zoom"]}
+            "treeView": {
+                "depth": user["depth"] if user["depth"] is not None else 3,
+                "zoom": user["zoom"],
+            }
             if user
             else None,
             "homePerson": user["person"] if user else None,

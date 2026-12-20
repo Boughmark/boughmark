@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.6.0-alpha
+
+- Choose **Entire tree** in the generation menu to see every profile available to your account, including unlinked people. Large trees open as an overview. Hover over a marker to see the name or select it to zoom in.
+- At reading zoom, use **−** and **+** on cards to fold and reopen a parent or child branch. Search reveals a hidden person. **Expand all** restores every branch and **Fit tree** fits the current selection.
+- The view choice is saved per account. Folded branches are temporary and reset when you switch generation ranges or reload. Folding does not edit relationships or change sharing permissions.
+- Large families can have crossing lines. A gap at a crossing distinguishes it from a junction. Trees with complex partnerships or inconsistent generation records may not display every link. Open a profile to inspect recorded relationships.
+- Back up your archive, check out the tag and run `docker compose up -d --build`. No schema migration is required.
+
 ## v0.5.0-alpha
 
 - The family tree now follows both partners’ families and expands side branches to show more siblings, aunts, uncles, cousins and descendants within your generation range.

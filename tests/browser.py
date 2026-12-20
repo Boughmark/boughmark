@@ -488,6 +488,53 @@ def test(browser):
     print(
         "PASS partner siblings, aunts, uncles and cousins at wider depths", flush=True
     )
+    p.evaluate("""() => {
+      db.people.push({id:19,name:'Unlinked'});
+      state.homePerson=12;
+    }""")
+    p.locator("#depth").select_option("0")
+    assert p.locator(".node").count() == 19
+    click("Center")
+    left = p.locator('[data-do="fold:12:-1"]')
+    right = p.locator('[data-do="fold:13:-1"]')
+    left.click()
+    assert left.get_attribute("aria-expanded") == "false"
+    assert p.locator(".node").count() == 11
+    right.click()
+    assert p.locator(".node").count() == 3
+    left.click()
+    assert p.locator(".node").count() == 11
+    assert right.get_attribute("aria-expanded") == "false"
+    p.locator("#find").fill("Relative 18")
+    p.locator("#list .person").first.click()
+    assert p.locator(".node.focus").get_attribute("data-id") == "18"
+    assert p.locator(".node").count() == 19
+    left.click()
+    click("Expand all")
+    assert p.locator(".node").count() == 19
+    p.evaluate("""() => {
+      db.people=Array.from({length:210},(_,i)=>({id:i+1,name:'Example '+(i+1)}));
+      db.links=Array.from({length:209},(_,i)=>({a:1,b:i+2,kind:'parent'}));
+      state.homePerson=1;
+      render('tree',1,true);
+    }""")
+    assert p.locator(".chart.mini .node").count() == 210
+    assert p.evaluate("""() => {
+      const r=document.querySelector('.pan').getBoundingClientRect();
+      return [...document.querySelectorAll('.node')].every(n=>{
+        const c=n.getBoundingClientRect();
+        return c.left>=r.left-1&&c.right<=r.right+1&&c.top>=r.top-1&&c.bottom<=r.bottom+1;
+      });
+    }""")
+    p.locator('.node[data-id="100"] .person').click()
+    assert p.locator(".focus").get_attribute("data-id") == "100"
+    assert not p.locator(".mini").count()
+    p.locator("#depth").select_option("1")
+    assert not p.locator(".fold").count()
+    print(
+        "PASS entire tree, independent folds, unlinked person, search and expand all",
+        flush=True,
+    )
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",
         flush=True,

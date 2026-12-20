@@ -4,7 +4,9 @@
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore up to nine generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.5.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.5.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.6.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.6.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+
+Choose **Entire tree** from the generation menu for an overview of all accessible profiles. Select a marker to zoom in. Use the minus and plus controls on cards to fold and reopen branches. Search reveals a hidden person. **Expand all** clears temporary folds.
 
 The tree includes relatives from both partners’ families. Use **Fit tree** to see the entire displayed branch, or select a relative to expand their side of the family.
 

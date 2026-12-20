@@ -180,6 +180,203 @@ function treeLayout(focus) {
     if (!next.length) break;
     levels[i] = next;
   }
+  return packRows(levels, kin);
+}
+// The whole tree uses household nodes. Each visible partner group stays
+// together and each account only sees people supplied by its archive API.
+const folded = new Set();
+let branchControls = new Map(),
+  overview = false;
+function entireTree(focus) {
+  const people = new Map(db.people.map((p) => [p.id, p]));
+  const partners = new Map(db.people.map((p) => [p, []]));
+  const houses = new Map(),
+    units = [];
+  for (const { a, b, kind } of db.links) {
+    const x = people.get(a),
+      y = people.get(b);
+    if (!x || !y || kind !== "partner") continue;
+    partners.get(x).push(y);
+    partners.get(y).push(x);
+  }
+  for (const p of db.people) {
+    if (houses.has(p)) continue;
+    const h = { members: [p], neighbors: new Map(), branches: new Map() };
+    houses.set(p, h);
+    units.push(h);
+    for (const member of h.members)
+      for (const partner of partners.get(member)) {
+        if (houses.has(partner)) continue;
+        houses.set(partner, h);
+        h.members.push(partner);
+      }
+    if (h.members.length === 3) {
+      const center = h.members.findIndex((p) => partners.get(p).length === 2);
+      if (center >= 0)
+        [h.members[1], h.members[center]] = [h.members[center], h.members[1]];
+    }
+  }
+  for (const { a, b, kind } of db.links) {
+    if (kind !== "parent") continue;
+    const x = houses.get(people.get(a)),
+      y = houses.get(people.get(b));
+    if (!x || !y || x === y) continue;
+    x.neighbors.set(y, { delta: 1, person: x.members[0] });
+    y.neighbors.set(x, { delta: -1, person: people.get(b) });
+  }
+  // Orient folds away from a stable root. A second route or a cycle
+  // never creates a second copy of a person.
+  const visited = new Set(),
+    roots = [];
+  const root = houses.get(people.get(state.homePerson)) || units[0];
+  for (const first of [root, ...units]) {
+    if (visited.has(first)) continue;
+    roots.push(first);
+    visited.add(first);
+    first.level = 0;
+    const queue = [first];
+    for (const h of queue)
+      for (const [next, { delta, person: p }] of h.neighbors) {
+        if (visited.has(next)) continue;
+        visited.add(next);
+        queue.push(next);
+        next.level = h.level + delta;
+        const key = p.id + ":" + delta;
+        if (!h.branches.has(key))
+          h.branches.set(key, { key, p, delta, units: [] });
+        h.branches.get(key).units.push(next);
+        next.parent = h;
+        next.via = key;
+        next.anchor = p;
+      }
+    for (const h of queue.reverse()) {
+      h.size = (h.size || 0) + 1;
+      if (h.parent) h.parent.size = (h.parent.size || 0) + h.size;
+    }
+  }
+  // Search and Home reopen only the path needed to reveal their target.
+  for (let h = houses.get(focus); h?.parent; h = h.parent) folded.delete(h.via);
+  branchControls = new Map();
+  const levels = new Map();
+  function visit(h, side = 0) {
+    if (!levels.has(h.level)) levels.set(h.level, []);
+    const relatives = [];
+    for (const branch of h.branches.values()) {
+      const { key, p, units } = branch;
+      if (!branchControls.has(p)) branchControls.set(p, []);
+      branchControls.get(p).push(branch);
+      if (!folded.has(key)) relatives.push(...units);
+    }
+    const above = relatives.filter((u) => u.level < h.level);
+    const below = relatives.filter((u) => u.level > h.level);
+    above.sort((a, b) => b.size - a.size);
+    below.sort((a, b) => b.size - a.size);
+    const left = [],
+      right = [];
+    for (const [j, u] of above.entries()) {
+      const dir = j === 0 ? side || -1 : -(side || -1);
+      (dir < 0 ? left : right).push(u);
+      if (h.members.length === 2 && h.members[dir < 0 ? 0 : 1] !== u.anchor)
+        h.members.reverse();
+    }
+    for (const [j, u] of below.entries()) {
+      const dir = side || (j % 2 ? 1 : -1);
+      (dir < 0 ? left : right).push(u);
+    }
+    for (const child of left) visit(child, -1);
+    levels.get(h.level).push(h.members);
+    for (const child of right.reverse()) visit(child, 1);
+  }
+  for (const first of roots) visit(first);
+  const rows = [...levels].sort(([a], [b]) => a - b).map(([, row]) => row);
+  return packRows(orderHouseholds(rows), (p) => relatives(p.id));
+}
+// Alternate between parent and child order to keep sibling sets together.
+// Preserve the best ordering if a later sweep moves an overlap elsewhere.
+function orderHouseholds(rows) {
+  const links = new Map(db.people.map((p) => [p, { up: [], down: [] }]));
+  const index = new Map(db.people.map((p) => [p.id, p]));
+  for (const { a, b, kind } of db.links) {
+    const x = index.get(a),
+      y = index.get(b);
+    if (kind !== "parent" || !x || !y) continue;
+    links.get(x).down.push(y);
+    links.get(y).up.push(x);
+  }
+  const slots = (row) => new Map(row.flat().map((p, i) => [p, i]));
+  function sort(row, adjacent, side) {
+    const ranks = slots(adjacent);
+    const score = (members) => {
+      const values = members
+        .flatMap((p) => links.get(p)[side])
+        .map((p) => ranks.get(p))
+        .filter(Number.isFinite);
+      return values.length
+        ? values.reduce((x, y) => x + y) / values.length
+        : null;
+    };
+    const known = row
+      .filter((u) => score(u) !== null)
+      .sort((a, b) => score(a) - score(b));
+    let j = 0;
+    for (const [i, unit] of row.entries()) {
+      if (score(unit) !== null) row[i] = known[j++];
+      const pair = row[i];
+      if (side === "up" && pair.length === 2) {
+        const [l, r] = pair.map((p) => score([p]));
+        if (l !== null && r !== null && l > r) pair.reverse();
+      }
+    }
+  }
+  function crossings() {
+    let n = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const rank = slots(rows[i - 1]),
+        prev = [];
+      for (const child of rows[i].flat()) {
+        const x = links
+          .get(child)
+          .up.map((p) => rank.get(p))
+          .filter(Number.isFinite);
+        if (!x.length) continue;
+        const center = (Math.min(...x) + Math.max(...x)) / 2;
+        for (const v of prev) if (v > center) n++;
+        prev.push(center);
+      }
+    }
+    return n;
+  }
+  let best = rows.map((row) => row.map((u) => u.slice())),
+    count = crossings();
+  for (let pass = 0; pass < 8 && count; pass++) {
+    if (pass % 2)
+      for (let i = rows.length - 2; i >= 0; i--)
+        sort(rows[i], rows[i + 1], "down");
+    else for (let i = 1; i < rows.length; i++) sort(rows[i], rows[i - 1], "up");
+    const n = crossings();
+    if (n < count) {
+      count = n;
+      best = rows.map((row) => row.map((u) => u.slice()));
+    }
+  }
+  return best;
+}
+
+function foldButtons(p) {
+  if (depth !== 0) return "";
+  return (branchControls.get(p) || [])
+    .map(({ key, delta }) => {
+      const open = !folded.has(key);
+      const label =
+        (open ? "Collapse " : "Expand ") +
+        (delta < 0 ? "parent" : "child") +
+        " branch of " +
+        esc(p.name);
+      return `<button class="fold ${delta < 0 ? "up" : "down"}" data-do="fold:${key}" aria-label="${label}" title="${label}" aria-expanded="${open}">${open ? "−" : "+"}</button>`;
+    })
+    .join("");
+}
+function packRows(levels, kin) {
   // Center parents over their children. Pack neighboring households as a
   // single block whenever the desired centers would overlap.
   const positions = new Map(),
@@ -232,7 +429,7 @@ function treeLayout(focus) {
   return rows;
 }
 function branchMap(p) {
-  const rows = treeLayout(p),
+  const rows = depth === 0 ? entireTree(p) : treeLayout(p),
     all = rows.flat();
   const min = Math.min(...all.map((n) => n.x)),
     max = Math.max(...all.map((n) => n.x));
@@ -242,15 +439,16 @@ function branchMap(p) {
     );
     const years = dates[1] ? (dates[0] || "?") + " – " + dates[1] : dates[0];
     const photo = portraits(x.id)[0];
-    return `<div class="node ${x === p ? "focus" : ""}" data-id="${x.id}" data-slot="${slot - min}" title="${esc(x.name)}"><button type="button" class="person" data-do="${x === p ? "profile" : "tree"}:${x.id}"><span class="face">${photo ? `<img loading="lazy" src="/api/photo/${photo.id}" alt="">` : esc(x.name[0])}</span><span><b>${esc(x.name)}</b>${years ? `<span class="muted">${years}</span>` : ""}</span></button></div>`;
+    return `<div class="node ${x === p ? "focus" : ""}" data-id="${x.id}" data-slot="${slot - min}" title="${esc(x.name)}"><button type="button" class="person" aria-label="${esc(x.name)}" data-do="${x === p ? "profile" : "tree"}:${x.id}"><span class="face">${photo ? `<img loading="lazy" src="/api/photo/${photo.id}" alt="">` : esc(x.name[0])}</span><span><b>${esc(x.name)}</b>${years ? `<span class="muted">${years}</span>` : ""}</span></button>${foldButtons(x)}</div>`;
   };
-  return `<div class="workbench">
+  return `<div class="workbench${depth === 0 ? " whole" : ""}">
  <div class="treebar">
- <div class="treeTitle"><h1>Family tree</h1><span>${all.length} of ${db.people.length} people</span></div>
- <label class="depth"><select id="depth" aria-label="Generations">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${depth === n ? "selected" : ""}>Up to ${2 * n + 1} generations</option>`).join("")}</select></label>
+ <div class="treeTitle"><h1>Family tree</h1><span>${all.length} of ${db.people.length} people</span>${depth === 0 && folded.size ? btn("expandAll", "Expand all") : ""}</div>
+ <label class="depth"><select id="depth" aria-label="Generations"><option value="0" ${depth === 0 ? "selected" : ""}>Entire tree</option>${[1, 2, 3, 4].map((n) => `<option value="${n}" ${depth === n ? "selected" : ""}>Up to ${2 * n + 1} generations</option>`).join("")}</select></label>
  <div class="lookup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" autocomplete="off" placeholder="Find a person" aria-label="Find a person" aria-controls="list" aria-expanded="false"><section id="list" hidden></section></div>
  ${btn("new", "Add person", "action")}</div>
  <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="mapExtent"></div><div class="chart${max - min >= 11 ? " compact" : ""}" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
+ ${depth === 0 ? '<div class="treeHint">Select a card to zoom in</div>' : ""}
  <div class="maptools">${person(state.homePerson) ? btn("goHome", "Home") : ""}${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
  </div>`;
 }
@@ -314,17 +512,32 @@ function drawMap(fit = false) {
   const compact = chart.classList.contains("compact");
   const step = compact ? 154 : 178,
     width = Number(chart.dataset.columns) * step + 32;
-  const height =
-    chart.querySelectorAll(".generation").length * (compact ? 108 : 116) + 36;
+  const count = chart.querySelectorAll(".generation").length;
+  let height = count * (compact ? 108 : 116) + 36;
   const ratio = Math.min(pan.clientWidth / width, pan.clientHeight / height, 1);
   if (autoScale) zoom = Math.max(0.78, ratio);
   if (fit) zoom = ratio;
+  const mini = depth === 0 && zoom < 0.42;
+  chart.classList.toggle("mini", mini);
+  chart.style.gap = "";
+  if (depth === 0) $(".treeHint").hidden = !mini;
+  if (mini) {
+    // Fill the vertical space independently of the width of a generation.
+    const spacing = Math.max(
+      108,
+      Math.min(126, (pan.clientHeight * 0.68) / count) / zoom,
+    );
+    height = Math.max(height, count * spacing);
+    chart.style.gap = spacing - 60 + "px";
+    chart.style.setProperty("--hairline", 1 / zoom + "px");
+    chart.style.setProperty("--mark", Math.max(60, 12 / zoom) + "px");
+  }
   chart.style.zoom = zoom;
   chart.style.width = width + "px";
   chart.style.height = height + "px";
   // Reserve scroll room on both sides even when home is a leaf at the edge.
   const f = $(".node.focus");
-  const home = !fit && +f.dataset.id === state.homePerson;
+  const home = !fit && (depth === 0 || +f.dataset.id === state.homePerson);
   const extent = $(".mapExtent");
   extent.style.width = home ? width * zoom + pan.clientWidth + "px" : "0";
   extent.style.height = home ? height * zoom + pan.clientHeight + "px" : "0";
@@ -370,7 +583,8 @@ function drawMap(fit = false) {
     }
     // When two runs overlap, the branch travelling right must pass
     // below its neighbor. Reverse the order for branches travelling left.
-    const lanes = new Map();
+    const lanes = new Map(),
+      runs = [];
     let lastRight = -Infinity,
       lane = 0;
     for (const { parents, children } of families.values()) {
@@ -379,6 +593,19 @@ function drawMap(fit = false) {
         lane += stem > center(children.at(-1)) ? 1 : -1;
       else lane = 0;
       lastRight = Math.max(stem, center(children.at(-1)));
+      if (depth === 0) {
+        // Entire-tree rails can span several other households. Reserve a
+        // distinct lane for every overlapping interval, even non-neighbors.
+        const left = Math.min(stem, center(children[0]));
+        const direction = stem > center(children.at(-1)) ? 1 : -1;
+        while (
+          runs.some(
+            (r) => r.lane === lane && r.right >= left && r.left <= lastRight,
+          )
+        )
+          lane += direction;
+        runs.push({ left, right: lastRight, lane });
+      }
       lanes.set(children, lane);
     }
     const offsets = [...lanes.values()];
@@ -399,7 +626,10 @@ function drawMap(fit = false) {
       const union = pairs.has(key);
       const from = union ? p.offsetTop + p.offsetHeight / 2 : bottom;
       const lines = familyLines(xs, ys, from, bottom, rail, top, union);
-      path.push(`<g class="branch">${lines}</g>`);
+      const ref = "rail-" + path.length;
+      const gap =
+        depth === 0 ? `<use class="crossingGap" href="#${ref}"/>` : "";
+      path.push(`${gap}<g id="${ref}" class="branch">${lines}</g>`);
     }
   }
   svg.innerHTML = path.join("");
@@ -411,6 +641,13 @@ function drawMap(fit = false) {
       card.left + card.width / 2 - viewport.left - pan.clientWidth / 2,
       card.top + card.height / 2 - viewport.top - pan.clientHeight / 2,
     );
+  const hint = $(".treeHint");
+  pan.onpointerover = mini
+    ? (e) => {
+        const card = e.target.closest(".node");
+        hint.textContent = card ? card.title : "Select a card to zoom in";
+      }
+    : null;
   let drag;
   pan.onpointerdown = (e) => {
     if (e.pointerType === "mouse" && !e.target.closest("button")) {
@@ -506,6 +743,7 @@ function browse(name, key, id) {
       zoom = percent / 100;
       saveView(percent);
     }
+    overview = depth === 0 && name === "fitTree";
     drawMap(name === "fitTree");
   } else if (name === "filter") {
     photoFilter = key.split(":")[1];
@@ -541,7 +779,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" || e.key === "ArrowRight")
     browse(e.key === "ArrowLeft" ? "prev" : "next");
 });
-window.addEventListener("resize", () => drawMap());
+window.addEventListener("resize", () => drawMap(overview));
 function anchorPerson() {
   const weight = new Map();
   for (const { a, b } of db.links)
