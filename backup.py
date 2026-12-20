@@ -11,6 +11,7 @@ from pathlib import Path
 DATA = Path("/data/archive.db")
 STORE = Path("/backups")
 os.umask(0o077)
+INTERVAL = max(3600, int(os.environ.get("SNAPSHOT_SECONDS", "86400")))
 
 
 def copy(source, target):
@@ -74,7 +75,10 @@ def schedule():
         try:
             if DATA.exists():
                 previous = snapshots()
-                if not previous or time.time() - previous[-1].stat().st_mtime >= 86400:
+                if (
+                    not previous
+                    or time.time() - previous[-1].stat().st_mtime >= INTERVAL
+                ):
                     snapshot()
         except (sqlite3.Error, OSError, ValueError):
             print(

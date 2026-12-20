@@ -74,7 +74,14 @@ function welcome(content) {
 function credentials(setup) {
   return `<form id="credentials">${setup ? "" : '<label>Username<input name="name" autocomplete="username" value="Owner"></label>'}<label>${setup ? "Create a password · 14 characters minimum" : "Password"}<input name="password" autocomplete="${setup ? "new" : "current"}-password" type="password" required minlength="14" maxlength="256"></label><label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="6 digits"></label><button class="action">${setup ? "Finish setup" : "Sign in"} →</button></form>`;
 }
-async function setup() {
+async function setup(approved = false) {
+  if (state.approvalRequired && !approved) {
+    const approval = await security("request-owner");
+    welcome(
+      `<small class="tag">Owner setup</small><h2>Approve this browser</h2><p>On the server, run the command below from the application directory. Enter this request number only if you started this setup. It expires in five minutes.</p><div class="codes"><code>docker compose exec app python approval.py</code></div><h2>${esc(approval.request)}</h2><div class="flow">${btn("approved", "Continue after approval", "action")}${btn("setup", "Start over")}</div>`,
+    );
+    return;
+  }
   const result = await security("begin");
   welcome(
     `<small class="tag">Owner setup</small><h2>Secure your archive</h2><p>Scan this code in your authenticator app. Keep access to it and add a backup passkey after signing in. After signing in, generate and save recovery codes in Security.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}`,
@@ -314,6 +321,7 @@ async function action(key) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     return;
   }
+  if (name === "approved") return setup(true);
   if (name === "setup") return setup();
   if (name === "unlock" || name === "enroll") return passkey(name === "enroll");
   if (name === "account") return account();

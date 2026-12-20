@@ -1,0 +1,22 @@
+# Use with compose.yaml. Pass a private DNS name and the gateway's existing network.
+services:
+  app:
+    ports: !reset []
+    environment:
+      ORIGIN: https://${ARCHIVE_HOST:?Set ARCHIVE_HOST}
+    networks:
+      gateway:
+        aliases: [boughmark-web]
+  backup:
+    environment:
+      SNAPSHOT_SECONDS: "21600"
+    volumes:
+      - type: bind
+        source: ./snapshots
+        target: /backups
+        bind:
+          create_host_path: false
+networks:
+  gateway:
+    external: true
+    name: ${GATEWAY_NETWORK:?Set GATEWAY_NETWORK}

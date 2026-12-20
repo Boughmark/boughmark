@@ -24,3 +24,5 @@ docker run --rm --network none -v "$scratch:/data:ro" boughmark-app python -c "i
 Remove only the scratch volume after verification. For a real recovery, stop writes, preserve the current volumes, test a restored copy offline and review which users, invitations and recovery credentials existed at the recovery point. Restoring can reactivate revoked access. Revoke stale memberships and invitations, rotate recovery codes, and recheck all sharing settings before reconnecting. Use the same WebAuthn relying party and compatible image. Never use Compose down with volume deletion on the live stack.
 
 Run the isolated application drill after schema changes and at least quarterly. The automated test signs into a separate restored synthetic instance, compares accounts, files, people, links and tags and writes a new record to confirm isolation. Keep production restores restricted to authorized recovery work.
+
+For private HTTPS deployments, see [gateway storage and scheduling](GATEWAY.md). The named-volume examples above apply to the loopback preview.

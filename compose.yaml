@@ -5,6 +5,7 @@ services:
     ports: ["127.0.0.1:${BOUGH_PORT:-8741}:8000"]
     environment:
       ORIGIN: http://localhost:${BOUGH_PORT:-8741}
+      REQUIRE_OWNER_APPROVAL: "${REQUIRE_OWNER_APPROVAL:-0}"
     volumes: ["archive:/data"]
     read_only: true
     tmpfs: ["/tmp:size=64m"]

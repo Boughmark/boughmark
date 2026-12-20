@@ -29,6 +29,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+import approval
 from exchange import export, ingest
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -41,7 +42,12 @@ passwords = PasswordHasher()
 sessions = {}
 challenges = {}
 attempts = deque()
-cookie = "bm_" + str(urlsplit(origin).port or 443)
+guarded = origin.startswith("https:") or os.getenv("REQUIRE_OWNER_APPROVAL") == "1"
+cookie = (
+    ("__Host-" if origin.startswith("https:") else "")
+    + "bm_"
+    + str(urlsplit(origin).port or 443)
+)
 
 
 @contextmanager
@@ -293,6 +299,7 @@ async def status(request: Request):
         ).fetchone()
         return {
             "setup": not db.execute("select 1 from accounts").fetchone(),
+            "approvalRequired": guarded,
             "signed": bool(user),
             "name": user["name"] if user else None,
             "role": user["role"] if user else None,
@@ -339,9 +346,27 @@ async def security(action: str, request: Request, response: Response):
             sessions.pop(request.cookies.get(cookie), None)
             response.delete_cookie(cookie)
             return {}
+        if action == "request-owner":
+            require(not owner and guarded)
+            rate()
+            ref = approval.request_id()
+            challenge(response, "owner-request", ref)
+            return {"request": ref}
         if action == "begin":
             require(not owner)
             rate()
+            if guarded:
+                token = request.cookies.get(cookie + "_challenge")
+                item = challenges.get(token)
+                require(
+                    item
+                    and item[0] > time.time()
+                    and item[1] == "owner-request"
+                    and approval.approved(item[2]),
+                    "Approve this browser on the server first. Requests expire in five minutes.",
+                    403,
+                )
+                consume(request, "owner-request")
             return qr(response, "setup", "Owner", None)
         if action in ("setup", "login", "join-finish", "recover-finish"):
             rate()

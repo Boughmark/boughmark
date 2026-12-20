@@ -1,6 +1,6 @@
 # Boughmark
 
-Local family archive · Phase 4 preview · 20 December 2026
+Local family archive · Phase 5 preview · 20 December 2026
 
 Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
 
@@ -18,7 +18,7 @@ Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:
 
 **Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
 
-The app binds to loopback. Family members can use separate browser sessions on the same host. Remote access needs a separate stable HTTPS origin and a reviewed deployment. Do not expose the development port. One worker manages sessions and throttling. Sessions expire after eight hours or on restart. The server verifies request origins and user-verified WebAuthn assertions. Protect host and Docker access.
+The app binds to loopback. Family members can use separate browser sessions on the same host. For private remote access use the [HTTPS deployment guide](GATEWAY.md). Do not expose the development port. One worker manages sessions and throttling. Sessions expire after eight hours or on restart. The server verifies request origins and user-verified WebAuthn assertions. Protect host and Docker access.
 
 ## GEDCOM and photographs
 

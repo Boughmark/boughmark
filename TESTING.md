@@ -20,3 +20,7 @@ The Phase 4 suite uses the selected port and the next two. Set CHROMIUM to the b
 | External compatibility | Gramps Desktop 6.0.8 in a fresh offline profile read two people, a family, marriage date, changed place, citation page and media reference from each synthetic export. Its default importer warned on version 7 and ignored vendor crop fields. Prefer 5.5.1 for that importer. |
 
 The tests exercise selected fixtures. They do not establish exhaustive dialect compliance, hardware authenticator compatibility, remote family access, 14 days of scheduler operation, production recovery or off-site redundancy.
+
+## Phase 5
+
+Set REQUIRE_OWNER_APPROVAL=1 when running tests/browser.py to exercise the server approval flow. The unapproved request and a second browser are denied before the authorized browser completes enrollment. The remaining browser and three-archive tests also exercise existing authentication and restore paths.

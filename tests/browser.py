@@ -79,6 +79,22 @@ def test(browser):
         == 403
     )
     click("Create my archive →")
+    if os.getenv("REQUIRE_OWNER_APPROVAL") == "1":
+        click("Continue after approval")
+        see("Approve this browser on the server first")
+        ref = p.locator(".welcome h2").last.inner_text()
+        assert ref.isdigit() and len(ref) == 12
+        compose("exec", "-T", "app", "python", "approval.py", ref)
+        other = browser.new_context()
+        assert (
+            other.request.post(
+                url + "/api/security/begin", headers={"Origin": url}, data={}
+            ).status
+            == 403
+        )
+        other.close()
+        click("Continue after approval")
+        print("PASS server approval bound to the requesting browser", flush=True)
     qr = p.locator(".qr").get_attribute("src")
     result = zxingcpp.read_barcode(
         Image.open(io.BytesIO(base64.b64decode(qr.split(",")[1])))
