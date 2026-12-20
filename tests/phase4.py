@@ -166,6 +166,8 @@ def trial(browser):
     assert not v("archive")["people"]
     for path in ["photo/1", "original/1", "export", "research"]:
         v(path, status=403)
+    v("research", {}, 403)
+    v("research/1/0/history", status=403)
     v("person", {"name": "Private"}, 403)
     v("family/list", {}, 403)
     a("family/share", dict(kind="people", item=1, on=True))
@@ -202,6 +204,8 @@ def trial(browser):
     editor("person", {"name": "Anna Orchard", "relative": 1, "role": "child"})
     editor("export", status=403)
     editor("research", status=403)
+    editor("research", {}, 403)
+    editor("research/1/0/history", status=403)
     editor("family/invite", {"name": "extra", "role": "editor"}, 403)
     print(
         "PASS restricted viewer, editor, invite replay, session revocation and one-use account recovery",

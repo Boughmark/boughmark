@@ -32,6 +32,7 @@ from webauthn.helpers.structs import (
 import approval
 from exchange import export, ingest
 import research
+import revisions
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 origin = os.environ["ORIGIN"]
@@ -86,6 +87,7 @@ with archive() as db:
     )
     db.execute("delete from owner")
     db.execute(research.SCHEMA)
+    db.executescript(revisions.SCHEMA)
     db.execute("pragma user_version=4")
 
 
@@ -516,6 +518,30 @@ async def security(action: str, request: Request, response: Response):
         except Exception:
             raise HTTPException(400, "Passkey verification failed.") from None
         return signin(request, response, uid)
+
+
+@app.get("/api/research/{batch}/{index}/history")
+async def history(batch: int, index: int, request: Request):
+    auth(request, ("owner",))
+    with archive() as db:
+        try:
+            return revisions.history(db, batch, index)
+        except (ValueError, OverflowError):
+            raise HTTPException(404, "Unknown record.") from None
+
+
+@app.post("/api/research")
+async def edit_evidence(request: Request):
+    auth(request, ("owner",))
+    data = await request.json()
+    with archive() as db:
+        try:
+            revisions.edit(db, data)
+        except RuntimeError as err:
+            raise HTTPException(409, str(err)) from None
+        except (ValueError, OverflowError) as err:
+            raise HTTPException(400, str(err)) from None
+        return research.read(db)
 
 
 @app.get("/api/research")

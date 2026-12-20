@@ -1,6 +1,7 @@
 """Owner-only, read-only research index. Original imports remain authoritative."""
 
 import gzip
+import revisions
 import json
 import sqlite3
 import sys
@@ -164,7 +165,7 @@ def ged(raw, ids):
     return rows
 
 
-def gramps(db, batch, stream):
+def gramps(db, batch, stream, linked=False):
     """Attach a trusted matching offline Gramps XML export by UID, never by name."""
     raw, mapping = db.execute(
         "select raw,mapping from imports where id=?", (batch,)
@@ -232,6 +233,8 @@ def gramps(db, batch, stream):
             details.append("Confidence: " + e.findtext("confidence"))
         index[h] = len(rows)
         rows.append(item(e.tag, title, "\n".join(filter(None, details)), when, where))
+        if linked:
+            revisions.annotate(rows[-1], e, nodes)
     for h, e in nodes.items():
         people = [by_person[h]] if h in by_person else by_family.get(h, [])
         photos = []
@@ -257,15 +260,36 @@ def gramps(db, batch, stream):
     return rows
 
 
+def batch_rows(db, batch):
+    row = db.execute(
+        "select raw,mapping,payload from imports left join research on batch=id where id=?",
+        (batch,),
+    ).fetchone()
+    if not row:
+        raise ValueError("Missing import.")
+    raw, mapping, payload = row
+    rows = json.loads(payload) if payload else ged(raw, json.loads(mapping))
+    for r in rows:
+        if "fields" not in r:
+            r["fields"] = {k: r[k] for k in ("title", "date", "place", "body")}
+    return rows
+
+
 def read(db):
     result = []
-    for batch, raw, mapping, payload in db.execute(
-        "select id,raw,mapping,payload from imports left join research on batch=id order by id"
-    ):
-        rows = json.loads(payload) if payload else ged(raw, json.loads(mapping))
+    for (batch,) in db.execute("select id from imports order by id"):
+        rows = batch_rows(db, batch)
+        revision = revisions.version(db, batch)
+        prior = db.execute(
+            "select payload from gramps_base where batch=?", (batch,)
+        ).fetchone()
+        base = {r["key"]: r["fields"] for r in json.loads(prior[0])} if prior else {}
         offset = len(result)
-        for r in rows:
-            r["links"] = [offset + i for i in r["links"]]
+        for i, r in enumerate(rows):
+            r.update(batch=batch, index=i, version=revision)
+            if "key" in r:
+                r["pending"] = r["fields"] != base.get(r["key"])
+            r["links"] = [offset + j for j in r["links"]]
         result.extend(rows)
     return result
 

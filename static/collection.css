@@ -377,3 +377,31 @@ dialog:has(.lightbox) {
     padding: 10px;
   }
 }
+#revision textarea {
+  display: block;
+  width: 100%;
+  margin: 7px 0 16px;
+  padding: 12px;
+  border: 1px solid #aebfb3;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: 15px/1.5 Arial;
+  resize: vertical;
+}
+#revision textarea:focus {
+  outline: 2px solid #af853b;
+}
+.previous {
+  border-top: 1px solid #c6d6c9;
+  padding: 16px 0;
+}
+.previous summary {
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.sync-state {
+  font-size: 13px;
+  border-left: 3px solid #bc9155;
+  padding-left: 9px;
+}

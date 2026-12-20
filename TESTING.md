@@ -28,3 +28,7 @@ Set REQUIRE_OWNER_APPROVAL=1 when running tests/browser.py to exercise the serve
 ## Phase 7
 
 Run both browser suites as above. Run the seven record checks in the image with the tests mounted read-only using `python -m unittest discover -s /tests -p '*records.py'` with PYTHONPATH=/app. Linux and ARM64 tests covered connected research entries, photo zoom, responsive navigation, rejection of research requests from viewers and editors, restored sign-in and unchanged original files. The Gramps fixture exercises matching by UID, a rejected mismatch, family events, media notes and cross-batch links.
+
+## Phase 8
+
+Nine record tests cover the original import cases, field validation, stale saves, history, merge, conflicts and refusal of missing records. The Studio browser suite checked owner edits, history, restricted access to reads and writes, authentication, backup and restoration. For a native drill, connect disposable copies of both archives, change a record in each category in Gramps and apply. Verify those fields in Boughmark, edit each in Boughmark, sync and verify the Gramps export. Preview again for zero pending writes. Deliberately diverge a field and verify the bridge reports a conflict. Never use live records for the drill.

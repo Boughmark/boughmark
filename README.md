@@ -1,6 +1,6 @@
 # Boughmark
 
-Local family archive · Phase 7 preview · 20 December 2026
+Local family archive · Phase 8 preview · 20 December 2026
 
 Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
 
@@ -44,7 +44,7 @@ This private preview uses FastAPI, SQLite and a browser client. Keep your existi
 
 The family tree shows up to five generations centered on a person. Search the directory, select a relative to follow their branch, or open the highlighted card for details. Scroll or drag the canvas to explore, then use Center to return. Gold lines indicate partnerships. In Photos, filter by tagging status and search by title or person. Use the arrow keys to browse a selection, zoom in for details and use Fit to see the whole image.
 
-**Research** is a private, read-only view for the owner. Search each category, open an entry and follow links between people, photos, events, citations, sources and notes. Imported evidence retains its original values when a profile is edited. Regular GEDCOM imports project common events, notes and source references. Coverage varies by dialect.
+**Research** is a private workspace for the owner. Open a record, choose **Edit record** and save. **History** shows prior field values. Stale saves are rejected. Copy any unsaved text before reloading. Search each category, open an entry and follow links between people, photos, events, citations, sources and notes. Research edits are independent of primary profile fields and GEDCOM exports. Regular GEDCOM imports project common events, notes and source references. Coverage varies by dialect.
 
 For a matching Gramps interpretation of a MyHeritage import, first verify a database backup. Use only a trusted gzip-compressed Gramps XML export of that same tree with unique matching _UID attributes on all people and families and unchanged relative media paths. Replace 1 with the import number. Check the preview totals against Gramps before applying.
 
@@ -53,4 +53,20 @@ docker compose exec -T app python research.py 1 < tree.gramps
 docker compose exec -T app python research.py 1 --apply < tree.gramps
 ```
 
-This one-time supplement stores the indexed records in the archive database. It cannot replace an existing supplement. It does not import people, change original GEDCOM files, sync subsequent Gramps edits or add Gramps-only metadata to GEDCOM exports. Keep the Gramps master and database backups.
+This one-time supplement stores the indexed records in the archive database. It cannot replace an existing supplement. It does not import people, change original GEDCOM files or add Gramps-only metadata to GEDCOM exports. Establish the baseline below before editing a supplemented batch. Keep the Gramps master and database backups.
+
+## Two-way research sync
+
+This is an operator-run bridge between the matching MyHeritage batch described above and a closed SQLite Gramps Desktop tree. It requires the Gramps Flatpak on Linux, Python 3, a trusted SSH host with Docker access, and the deployment under `~/Containers/boughmark`. No desktop database is mounted into the web service.
+
+First confirm both backups and the matching import, then close Gramps and pause browser edits. Preview without writes, then apply. Run the same pair whenever you want to exchange edits. The initial link requires the unchanged matching Phase 7 projection. Keep the desktop tree closed until verification completes.
+
+```sh
+python3 gramps_sync.py /absolute/path/to/grampsdb/TREE user@studio --batch 1
+python3 gramps_sync.py /absolute/path/to/grampsdb/TREE user@studio --batch 1 --apply
+```
+
+- Existing events support type, description, simple Gregorian dates and existing places. Sources support title, author, publication and abbreviation. Citations support page, simple date and confidence. Edit plain note text directly. For formatted notes append text here or edit the original in Gramps. Handle complex dates in Gramps.
+- The bridge compares stable Gramps identifiers and the last shared values. Different fields merge. Divergent edits to the same field stop the batch and report the research category, entry number and field. Preserve both drafts, reconcile in both applications and retry. A change to record membership or identity needs separate review. Never reimport to resolve conflicts.
+- Gramps writes are rehearsed on a private copy and committed with the Gramps API. Before writing, the bridge requests a Studio snapshot and saves a verified desktop copy in `~/Documents/Boughmark-recovery` when needed. Protect these files as sensitive. The two databases have separate transactions. After interruption keep both backups, run preview again, check any conflicts and repeat until no differences remain. Reload Research to refresh the browser.
+- Only the four research categories participate. Creation, deletion, primary profile fields, relationships, media, unrelated imports and continuous background sync are outside this bridge. Preserve database backups for research revisions. GEDCOM bundles still carry the original imported evidence.

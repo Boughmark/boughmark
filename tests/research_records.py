@@ -6,7 +6,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
-from research import ged, gramps, read, SCHEMA
+import revisions
+from research import SCHEMA, ged, gramps, read
 
 RAW = Path(__file__).with_name("orchard.ged").read_bytes()
 IDS = {"@I1@": 17, "@I2@": 30}
@@ -31,6 +32,7 @@ class Research(unittest.TestCase):
         import json
 
         db = sqlite3.connect(":memory:")
+        db.executescript(revisions.SCHEMA)
         db.executescript(
             SCHEMA
             + ";create table imports(id,raw,mapping);create table media_map(batch,path,photo);insert into media_map values(1,'media/portrait.png',9);"

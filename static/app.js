@@ -380,6 +380,7 @@ document.addEventListener("submit", (e) => {
   const form = e.target;
   run(async () => {
     const values = Object.fromEntries(new FormData(form));
+    if (form.id === "revision") return saveRevision(form, values);
     if (["ticket", "invite"].includes(form.id)) return extraForm(form, values);
     if (form.id === "credentials") {
       try {

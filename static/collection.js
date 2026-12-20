@@ -80,7 +80,7 @@ function associated(field, id) {
 }
 function entry(i) {
   const r = evidence[i];
-  modal(`<small>${r.kind} · Imported record</small><h2>${esc(r.title)}</h2><p>${esc([r.date, r.place].filter(Boolean).join(" · "))}</p><div class="transcript">${esc(r.body)}</div>
+  modal(`<small>${r.kind} · #${r.index + 1}</small><div class="flow">${btn("revise:" + i, "Edit record", "action")}${btn("versions:" + i, "History")}</div><p class="sync-state">${r.key ? (r.pending ? "Pending Gramps sync" : "Matches last Gramps sync") : "Boughmark only"}</p><h2>${esc(r.title)}</h2><p>${esc([r.date, r.place].filter(Boolean).join(" · "))}</p><div class="transcript">${esc(r.body)}</div>
 ${r.people.map((id) => row(person(id))).join("")}${tiles(db.photos.filter((p) => r.photos.includes(p.id)))}
 ${r.links.length ? "<h3>Related records</h3>" + entries(r.links.map((j) => evidence[j])) : ""}${btn("kind:" + r.kind, "Browse " + r.kind.toLowerCase() + " →")}`);
 }
@@ -196,6 +196,14 @@ function viewer(ph) {
   return `<div class="lightbox"><div class="frame"><div class="lens"><img class="full" src="/api/photo/${ph.id}" alt="${esc(ph.title)}"></div><div class="controls">${list.length > 1 && pos >= 0 ? btn("prev", "← Previous") + (pos + 1) + " / " + list.length + btn("next", "Next →") : ""}${btn("magnify", "Zoom in")}${btn("reset", "Fit")}</div></div><div class="caption">`;
 }
 function browse(name, key, id) {
+  if (name === "revise") {
+    revise(id);
+    return true;
+  }
+  if (name === "versions") {
+    run(() => versions(id));
+    return true;
+  }
   if (name === "kind") {
     category = key.split(":")[1];
     render("research");
@@ -250,4 +258,85 @@ function anchorPerson() {
   return [...db.people].sort(
     (a, b) => (weight.get(b.id) || 0) - (weight.get(a.id) || 0),
   )[0];
+}
+const fieldName = (k) =>
+  ({
+    location: "Place",
+    date: "Date",
+    text: "Note text",
+    page: "Page or reference",
+    confidence: "Confidence (0–4)",
+  })[k] || k[0].toUpperCase() + k.slice(1);
+function revise(i) {
+  const r = evidence[i];
+  const fields = Object.entries(r.fields)
+    .map(([k, v]) => {
+      let input;
+      if (k === "location")
+        input = `<select name="location"><option value="">No place</option>${Object.entries(
+          r.places,
+        )
+          .map(
+            ([h, name]) =>
+              `<option value="${esc(h)}" ${v === h ? "selected" : ""}>${esc(name)}</option>`,
+          )
+          .join("")}</select>`;
+      else if (k === "confidence")
+        input = `<select name="confidence">${[0, 1, 2, 3, 4].map((n) => `<option ${v === String(n) ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+      else if (k === "text" && r.styled)
+        input = `<div class="transcript">${esc(v)}</div><p>Existing formatting is protected. Add a paragraph below, or revise the formatted text in Gramps.</p><textarea name="append" rows="5"></textarea>`;
+      else
+        input = `<textarea name="${k}" rows="${["text", "description", "body"].includes(k) ? 6 : 2}" ${k === "date" && r.key ? 'placeholder="YYYY, YYYY-MM or YYYY-MM-DD"' : ""}>${"\n" + esc(v)}</textarea>`;
+      return `<label>${fieldName(k)}${input}</label>`;
+    })
+    .join("");
+  modal(
+    `<small>${r.kind} · #${r.index + 1}</small><h2>Edit record</h2><form id="revision" data-index="${i}">${fields}<p>${r.key ? "Save here first. Run desktop sync to update Gramps." : "These edits stay in Boughmark."} Original imports stay unchanged.</p><div class="flow"><button class="action">Save changes</button>${btn("entry:" + i, "Cancel")}</div></form>`,
+  );
+}
+async function saveRevision(form, values) {
+  const i = +form.dataset.index,
+    r = evidence[i];
+  if (values.append) values.text = r.fields.text + "\n" + values.append;
+  delete values.append;
+  const changes = Object.fromEntries(
+    Object.entries(values).filter(
+      ([k, v]) => v !== r.fields[k].replaceAll("\r\n", "\n"),
+    ),
+  );
+  if (!Object.keys(changes).length) return entry(i);
+  evidence = await request(
+    "research",
+    JSON.stringify({
+      index: r.index,
+      batch: r.batch,
+      version: r.version,
+      changes,
+    }),
+    { "Content-Type": "application/json" },
+  );
+  if ($("#query")) results();
+  entry(i);
+  notice("Changes saved");
+}
+async function versions(i) {
+  const r = evidence[i];
+  const history = await request(`research/${r.batch}/${r.index}/history`);
+  modal(
+    `<small>Previous versions · UTC</small><h2>${esc(r.title)}</h2>${btn("entry:" + i, "Back to record")}${
+      history
+        .map(
+          (h) =>
+            `<details class="previous"><summary>${esc(h.changed)} · ${esc(h.reason)}</summary>${Object.entries(
+              h.fields,
+            )
+              .map(
+                ([k, v]) =>
+                  `<b>${fieldName(k)}</b><div class="transcript">${esc(k === "location" ? r.places[v] || "" : v)}</div>`,
+              )
+              .join("")}</details>`,
+        )
+        .join("") || "<p>No earlier edits.</p>"
+    }`,
+  );
 }
