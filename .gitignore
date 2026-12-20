@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.env*
+data/
+*.db*
+*.ged
+!tests/orchard.ged
+.ruff_cache/
+.pytest_cache/

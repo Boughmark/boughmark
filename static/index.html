@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Boughmark · Family archive</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button class="logo" data-do="home">
+        <svg viewBox="0 0 36 42" fill="#225744" aria-hidden="true">
+          <path
+            d="M17 40V23Q2 22 2 8q14 1 15 15V12Q16 3 25 1q2 9-6 13v13q2-14 16-14-1 14-16 16v11z"
+          />
+          <path d="M15 35Q3 36 1 24q12 0 14 11" /></svg
+        >Boughmark
+      </button>
+      <nav></nav>
+      <button class="link" id="account" hidden data-do="account">
+        Security
+      </button>
+    </header>
+    <main></main>
+    <dialog>
+      <div class="row">
+        <small>Family archive</small
+        ><button aria-label="Close" data-do="close">×</button>
+      </div>
+      <article></article>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

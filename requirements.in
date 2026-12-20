@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+webauthn>=2.6,<3
+argon2-cffi
+pyotp
+qrcode[pil]
+pillow

@@ -1,0 +1,33 @@
+0 HEAD
+1 SOUR OrchardFixture
+1 SUBM @U1@
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @U1@ SUBM
+1 NAME Synthetic Example
+0 @I1@ INDI
+1 NAME Zoë /Orchard/
+1 SEX F
+1 BIRT
+2 DATE ABT 1902
+2 PLAC Example Bay
+2 SOUR @S1@
+3 PAGE Folio 17
+1 OBJE
+2 FILE media/portrait.png
+3 FORM png
+2 _PHOTO_RIN TEST42
+2 _CUTOUT Y
+3 _POSITION 10 20 30 40
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Eli /Orchard/
+1 FAMC @F1@
+0 @F1@ FAM
+1 WIFE @I1@
+1 CHIL @I2@
+0 @S1@ SOUR
+1 TITL Imaginary parish register
+0 TRLR
