@@ -18,12 +18,26 @@
         <img src="/static/mark.svg" alt="" width="38" height="38" />Boughmark
       </button>
       <nav></nav>
-      <button id="theme" data-do="theme" aria-label="Toggle color theme">
-        ☀
-      </button>
-      <button class="link" id="account" hidden data-do="account">
-        Security
-      </button>
+      <div id="accountArea" hidden>
+        <button
+          type="button"
+          id="account"
+          aria-label="Account settings"
+          aria-expanded="false"
+          aria-controls="settings"
+        ></button>
+        <section id="settings" aria-label="Account settings" hidden>
+          <strong id="accountName"></strong>
+          <small>Account settings</small>
+          <fieldset>
+            <legend>Theme</legend>
+            <button type="button" data-do="theme:light">Light</button>
+            <button type="button" data-do="theme:dark">Dark</button>
+          </fieldset>
+          <button type="button" data-do="account">Security</button>
+          <button type="button" data-do="logout">Sign out</button>
+        </section>
+      </div>
     </header>
     <main></main>
     <dialog>

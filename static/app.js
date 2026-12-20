@@ -81,8 +81,10 @@ document.addEventListener(
 );
 function theme(value) {
   document.documentElement.dataset.theme = value;
-  $("#theme").textContent = value === "light" ? "☾" : "☀";
-  $("#theme").title = value === "light" ? "Use dark mode" : "Use light mode";
+  for (const button of document.querySelectorAll(
+    "#settings [data-do^='theme:']",
+  ))
+    button.setAttribute("aria-pressed", button.dataset.do === "theme:" + value);
   try {
     localStorage.setItem("theme", value);
   } catch {}
@@ -108,9 +110,58 @@ async function start() {
   welcome(
     state.setup
       ? `<small class="tag">Your private archive</small><h1>Every family has a story.</h1><p>Bring your family tree and photographs together on this computer. Set up the owner account with a password and an authenticator app.</p>${btn("setup", "Create my family tree →", "action")}`
-      : `<small class="tag">Private archive</small><h1>Welcome back</h1><p>Sign in to your family archive.</p>${state.keys ? btn("unlock", "Sign in with a passkey", "action") + "<p>Or use your password and authenticator</p>" : ""}${credentials(false)}<div class="flow">${btn("join", "Join the family")}${btn("recover", "Recover account")}</div>`,
+      : loginPage(state.keys > 0),
   );
 }
+function loginPage(hasKeys) {
+  const password = credentials(false);
+  const passkey = btn(
+    "unlock",
+    '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="7" cy="8" r="4"/><path d="M1 21v-2a6 6 0 0 1 11-3M19 11v9l-2 2-2-2v-9a5 5 0 1 1 4 0Z"/><circle cx="17" cy="6" r="1"/></svg>Sign in with a passkey',
+    "action passkey",
+  );
+  return `<div id="login"><small class="tag">Private archive</small><h1>Welcome back</h1>
+ ${hasKeys ? `<p>Use your device or password manager to open your family tree.</p>${passkey}<details id="passwordOption"><summary>Use password and authenticator</summary>${password}</details>` : password}
+ <div class="flow">${btn("join", "Join the family")}${btn("recover", "Recover account")}</div></div>`;
+}
+async function refreshLogin() {
+  const login = $("#login");
+  if (!login || document.hidden || login.querySelector("input:focus")) return;
+  const fresh = await request("status");
+  if (login !== $("#login") || login.querySelector("input:focus")) return;
+  if (fresh.signed) return location.reload();
+  if (!state.keys && fresh.keys) {
+    const keepPassword = [...login.querySelectorAll("input")].some(
+      (input) => input.value !== input.defaultValue,
+    );
+    const form = $("#credentials");
+    state = fresh;
+    welcome(loginPage(true));
+    if (keepPassword) {
+      $("#credentials").replaceWith(form);
+      $("#passwordOption").open = true;
+    }
+  }
+}
+document.addEventListener("visibilitychange", () => run(refreshLogin));
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) run(refreshLogin);
+});
+function settings(open) {
+  $("#settings").hidden = !open;
+  $("#account").setAttribute("aria-expanded", String(open));
+}
+$("#account").addEventListener("click", () => settings($("#settings").hidden));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#settings").hidden) {
+    settings(false);
+    $("#account").focus();
+  }
+});
+for (const event of ["click", "focusin"])
+  document.addEventListener(event, (e) => {
+    if (!$("#accountArea").contains(e.target)) settings(false);
+  });
 function welcome(content) {
   main.innerHTML = `<div class="welcome"><div class="cover"><small>Boughmark &nbsp; / &nbsp; Illustrated archive</small></div><div>${content}</div></div>`;
 }
@@ -131,7 +182,11 @@ async function setup(approved = false) {
   );
 }
 async function passkey(register) {
-  if (!window.PublicKeyCredential?.parseCreationOptionsFromJSON)
+  if (
+    !window.PublicKeyCredential?.[
+      register ? "parseCreationOptionsFromJSON" : "parseRequestOptionsFromJSON"
+    ]
+  )
     throw Error("Use a current WebAuthn browser on localhost or HTTPS.");
   const kind = register ? "enroll" : "unlock";
   const opts = await security(kind);
@@ -152,12 +207,13 @@ async function passkey(register) {
 function progress() {
   const button = $("#account"),
     steps = 2 + Number(state.keys > 0) + Number(state.remaining > 0);
-  button.hidden = false;
-  button.setAttribute("aria-label", "Security");
+  $("#accountArea").hidden = false;
+  $("#accountName").textContent = state.name;
+  button.title = "Account settings";
   button.innerHTML =
-    "Security" +
+    `<span class="avatar">${esc(Array.from(state.name.trim())[0]?.toUpperCase() || "?")}</span>` +
     (steps < 4
-      ? ` <span class="steps" title="Finish account setup">Setup ${steps}/4</span>`
+      ? `<span class="steps" title="Finish account setup">Setup ${steps}/4</span>`
       : "");
 }
 async function refreshSecurity(message = "") {
@@ -396,10 +452,8 @@ async function action(key) {
     return extraAction(name, key, id, pid);
   if (name === "close") return dialog.close();
   if (name === "root") return state?.signed ? render("tree") : undefined;
-  if (name === "theme")
-    return theme(
-      document.documentElement.dataset.theme === "light" ? "dark" : "light",
-    );
+  if (name === "theme") return theme(args[0]);
+  if (name === "account" || name === "logout") settings(false);
   if (name === "copyKey") return copyValue(setupKey, "#manual");
   if (name === "copyInvite")
     return copyValue($("#inviteURL").value, "#inviteURL");
@@ -443,7 +497,21 @@ async function action(key) {
   }
   if (name === "approved") return setup(true);
   if (name === "setup") return setup();
-  if (name === "unlock" || name === "enroll") return passkey(name === "enroll");
+  if (name === "unlock") {
+    const button = $("#login .passkey");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      await passkey(false);
+    } catch (error) {
+      if ($("#passwordOption")) $("#passwordOption").open = true;
+      throw error;
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  if (name === "enroll") return passkey(true);
   if (name === "account") return refreshSecurity();
   if (name === "securityPanel") return account();
   if (name === "reviewCodes") return reviewCodes();

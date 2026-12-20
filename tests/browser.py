@@ -106,9 +106,6 @@ def test(browser):
     assert (
         p.evaluate("getComputedStyle(document.documentElement).colorScheme") == "dark"
     )
-    click("Toggle color theme")
-    assert p.evaluate("document.documentElement.dataset.theme") == "light"
-    click("Toggle color theme")
     password = secrets.token_urlsafe(24)
 
     def submit(code, setup=False):
@@ -129,11 +126,28 @@ def test(browser):
     click("Close")
     p.reload()
     see("Setup 3/4")
+    click("Account settings")
+    click("Light")
+    assert p.evaluate("document.documentElement.dataset.theme") == "light"
+    click("Dark")
+    p.keyboard.press("Escape")
+    assert not p.locator("#settings").is_visible()
     assert not p.locator("dialog").is_visible()
+    click("Account settings")
     click("Security")
+    stale = browser.new_page()
+    stale.set_default_timeout(5000)
+    stale.goto(url)
+    stale.locator("#credentials").wait_for()
+    assert not stale.locator(".passkey").count()
     click("Add passkey")
     see("Passkey added successfully")
     see("1 registered passkey")
+    stale.bring_to_front()
+    stale.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    stale.locator("#login .passkey").wait_for()
+    stale.close()
+    p.bring_to_front()
     assert p.locator(".steps").count() == 0
     click("Rename")
     p.locator("#keyLabel input").fill("Test laptop")
@@ -145,9 +159,20 @@ def test(browser):
     click("Back to Security")
     see("6 unused codes available")
     click("Sign out")
+    p.locator("#login .passkey").wait_for()
+    assert not p.locator("[name=password]").is_visible()
+    p.evaluate(
+        """() => {navigator.credentials.get=async()=>{throw new DOMException('Cancelled','NotAllowedError')}}"""
+    )
+    click("Sign in with a passkey")
+    see("Passkey request cancelled")
+    p.evaluate("delete navigator.credentials.get")
+    print("PASS stale tab refresh and passkey cancellation fallback", flush=True)
+    assert p.locator("[name=password]").is_visible()
     click("Sign in with a passkey")
     p.get_by_role("heading", name="Family tree", exact=True).wait_for()
     assert not p.locator("dialog").is_visible()
+    click("Account settings")
     click("Security")
     see("Last used")
     see("Test laptop")
@@ -264,6 +289,7 @@ def test(browser):
             )
     assert not errors, errors
     print("PASS original photo, tagging, citation, responsive views", flush=True)
+    click("Account settings")
     click("Security")
     click("Sign out")
     see("Welcome back")
@@ -277,6 +303,12 @@ def test(browser):
     submit(totp.now())
     p.get_by_role("heading", name="Family tree", exact=True).wait_for()
     see("Setup 3/4")
+    click("Account settings")
+    click("Light")
+    assert p.evaluate("document.documentElement.dataset.theme") == "light"
+    click("Dark")
+    p.keyboard.press("Escape")
+    assert not p.locator("#settings").is_visible()
     assert not p.locator("dialog").is_visible()
     data = p.evaluate("async()=> (await fetch('/api/archive')).json()")
     assert "people" in data, list(data)

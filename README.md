@@ -4,7 +4,7 @@
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore five generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.2.1-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.2.1-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.2.2-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.2.2-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
 ## Try it locally
 
@@ -21,7 +21,7 @@ Open [Boughmark](http://localhost:8741) in a current Chromium browser on this ma
 ## Accounts and family sharing
 
 1. Choose **Create my family tree** and set up your account with a unique password of at least 14 characters and an authenticator app. Use a fresh code on every password sign-in. Under **Security**, add a passkey with device verification and generate recovery codes. Store the codes privately outside this device. They appear once.
-2. Open **Security → Family access**. Choose a username and role. Deliver the single-use invitation code privately. The recipient selects **Join the family** at sign-in within 24 hours, then sets a password and scans their own authenticator QR. Reissuing an invitation for the same name replaces the previous one.
+2. Open **Account settings → Security → Family access**. Choose a username and role. Deliver the single-use invitation code privately. The recipient selects **Join the family** at sign-in within 24 hours, then sets a password and scans their own authenticator QR. Reissuing an invitation for the same name replaces the previous one.
 3. Open a person or photo and choose **Share with viewers**. All viewers share one selection. Sharing a photo exposes the whole preview and title, including anyone visible in it. Review each picture for private details. Viewer access can be removed at the item level. Revoking a family member removes their account and ends their sessions. Copies already seen or saved cannot be recalled.
 
 | Role | Access |
@@ -30,7 +30,7 @@ Open [Boughmark](http://localhost:8741) in a current Chromium browser on this ma
 | Editor | All people, primary birth evidence and photos including original images, person edits, adding relatives, uploads and tagging. Grant only to trusted relatives. |
 | Viewer | Selected people with names, dates and birthplace, links between selected people and explicitly shared previews. No sources, original downloads or writes. |
 
-**Security.** Ordinary sign-in opens the tree. A setup badge counts password, authenticator, recovery codes and a passkey. Review the number of unused recovery codes here. Only the original generation screen shows the codes. Replacing them invalidates the previous set. You can name, add or remove individual passkeys within five minutes of sign-in. Removing a key revokes its use here. Manage its saved copy separately on your device. Older keys display as previously registered because their creation dates were never recorded.
+**Security.** When a passkey is registered, choose **Sign in with a passkey** or expand **Use password and authenticator**. Ordinary sign-in opens the tree. Open the top-right avatar for theme, Security and sign-out. A setup badge counts password, authenticator, recovery codes and a passkey. Review the number of unused recovery codes here. Only the original generation screen shows the codes. Replacing them invalidates the previous set. You can name, add or remove individual passkeys within five minutes of sign-in. Removing a key revokes its use here. Manage its saved copy separately on your device. Older keys display as previously registered because their creation dates were never recorded.
 
 **Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
 

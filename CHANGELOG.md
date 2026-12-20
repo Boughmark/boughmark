@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.2.2-alpha
+
+- Sign in with a passkey as the primary action on archives with registered keys. Select the button to open the browser prompt. Password and authenticator sign-in remains available and opens automatically after cancellation.
+- Refresh the passkey offer when returning to an older login tab.
+- Open the top-right account avatar for Light, Dark, Security and Sign out. The theme is remembered on this browser.
+
+Verify a [backup](RECOVERY.md), then rebuild with `docker compose up -d --build --wait`. Sign in again after restart. Existing passkeys need no re-enrollment.
+
 ## v0.2.1-alpha
 
 - Open directly on the tree after ordinary sign-in. Incomplete accounts see a small setup reminder beside Security.
