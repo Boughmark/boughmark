@@ -393,6 +393,34 @@ def test(browser):
         }""")
     print("PASS aligned only child and axis-aligned nonempty connectors", flush=True)
     print("PASS one shared branch for ten children at multiple zoom levels", flush=True)
+    # Two ancestral branches, a couple and siblings on the focus side.
+    # Older layouts placed a sibling beyond the partner, crossing the other rail.
+    p.evaluate("""() => {
+      db.people=Array.from({length:10},(_,i)=>({id:i+1,name:'Person '+(i+1)}));
+      db.links=[];
+      for(const [a,b,children] of [[1,2,[5,6,7]],[3,4,[8]],[5,8,[]],[6,9,[10]]]){
+        db.links.push({a,b,kind:'partner'});
+        for(const child of children)for(const parent of [a,b])
+          db.links.push({a:parent,b:child,kind:'parent'});
+      }
+      render('tree',5);
+    }""")
+    for option in ["Center", "−", "+", "Fit tree"]:
+        click(option)
+        assert p.locator(".node").count() == 10
+        assert p.evaluate("""() => {
+          const card=id=>document.querySelector('.node[data-id="'+id+'"]').getBoundingClientRect();
+          const branches=[...document.querySelectorAll('.chart .branch')].map(g=>
+            [...g.children].map(line=>line.getBoundingClientRect()));
+          const between=(a,b)=>Math.max(a.left,b.left)<=Math.min(a.right,b.right)
+              && Math.max(a.top,b.top)<=Math.min(a.bottom,b.bottom);
+          return card(6).right<card(5).left && card(7).right<card(5).left
+            && card(5).right<card(8).left && branches.length===3
+            && branches.some(lines=>lines.length===1 && Math.abs(lines[0].bottom-card(8).top)<2
+              && Math.abs(lines[0].left-(card(8).left+card(8).width/2))<2)
+            && !branches.some((a,i)=>branches.slice(i+1).some(b=>a.some(x=>b.some(y=>between(x,y)))));
+        }""")
+    print("PASS partner ancestry stays separate from sibling branches", flush=True)
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",
         flush=True,

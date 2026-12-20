@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.3.2-alpha
+
+- Keep siblings on their own side of a couple when the partner’s parents are visible. This prevents a sibling line from running through the partner’s branch.
+- Position each parent group above its children and reserve space for neighboring families.
+- Added a browser regression test for adjacent family branches with siblings and partners at different zoom levels.
+
+Verify a [backup](RECOVERY.md), rebuild with `docker compose up -d --build --wait` and refresh the browser. The layout change requires no data migration.
+
 ## v0.3.1-alpha
 
 - Fixed a stray line at parent-child junctions. A child centered beneath a couple now connects with one vertical stroke.

@@ -143,23 +143,47 @@ function treeLayout(focus) {
   }
   const core = family(primary, 0, direct);
   const sides = siblings.map((s) => family([s, ...claim(kin(s).Partners)], 0));
-  const split = Math.ceil(sides.length / 2);
+  // Keep the focus next to their partner, with the focus's siblings on
+  // the outside of the couple. Otherwise a sibling rail can cut across
+  // the partner's incoming parent line.
+  const at = primary.indexOf(focus);
+  const left = parents.slice(0, at).some((unit) => unit.length);
+  const right = parents.slice(at + 1).some((unit) => unit.length);
+  const split = right ? sides.length : left ? 0 : Math.ceil(sides.length / 2);
   position([...sides.slice(0, split), core, ...sides.slice(split)], 0);
-  const coreCenter =
-    rows.get(0).find((n) => n.p === primary[0]).x + (primary.length - 1) / 2;
-  function ancestors(unit, level) {
-    return group(
-      unit,
-      -level,
-      level < depth
-        ? unit.map((p) => ancestors(claim(kin(p).Parents), level + 1))
-        : [],
-    );
+
+  // Anchor each parent group above its own children. Separate neighboring
+  // groups only where their cards would overlap.
+  let generation = primary.map((p, i) => ({ child: p, unit: parents[i] }));
+  for (let level = 1; level <= depth && generation.length; level++) {
+    const below = rows.get(1 - level);
+    const blocks = generation
+      .filter((g) => g.unit.length)
+      .map(({ child, unit }) => {
+        const children = below.filter(
+          (n) =>
+            n.p === child || kin(n.p).Parents.some((p) => unit.includes(p)),
+        );
+        const xs = children.map((n) => n.x);
+        return { unit, x: (Math.min(...xs) + Math.max(...xs)) / 2 };
+      });
+    for (let i = 1; i < blocks.length; i++) {
+      const prev = blocks[i - 1],
+        block = blocks[i];
+      block.x = Math.max(
+        block.x,
+        prev.x + (prev.unit.length + block.unit.length) / 2,
+      );
+    }
+    generation = [];
+    for (const { unit, x } of blocks) {
+      unit.forEach((p, i) => {
+        place(p, x + i - (unit.length - 1) / 2, -level);
+        if (level < depth)
+          generation.push({ child: p, unit: claim(kin(p).Parents) });
+      });
+    }
   }
-  position(
-    parents.map((unit) => ancestors(unit, 1)),
-    coreCenter,
-  );
   return [...rows.entries()]
     .sort(([a], [b]) => a - b)
     .map(([, nodes]) => nodes.sort((a, b) => a.x - b.x));

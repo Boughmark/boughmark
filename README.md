@@ -4,7 +4,7 @@
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore up to nine generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.3.1-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.3.1-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.3.2-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.3.2-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
 ## Try it locally
 
