@@ -33,7 +33,9 @@ function modal(html) {
 async function request(path, body, headers = {}) {
   const r = await fetch(
     "/api/" + path,
-    body === undefined ? {} : { method: "POST", body, headers },
+    body === undefined
+      ? {}
+      : { method: "POST", body, headers, keepalive: path === "tree-view" },
   );
   if (!r.ok) {
     if (r.status === 401 && state?.signed) {
@@ -100,6 +102,7 @@ async function start() {
     return guestComparison(location.hash.slice(9));
   state = await request("status");
   if (state.signed) {
+    depth = state.treeView.depth;
     db = await request("archive");
     evidence = state.role === "owner" ? await request("research") : [];
     progress();
@@ -336,7 +339,7 @@ function tree(id) {
       "<p>No people yet.</p>" +
       btn("import", "Import GEDCOM", "action")
     );
-  autoScale = true;
+  restoreZoom();
   return branchMap(p);
 }
 function showPeople(open) {
@@ -458,6 +461,7 @@ function render(next, id) {
     $("#find").onclick = (e) => listPeople(e.target.value);
     $("#depth").onchange = (e) => {
       depth = Number(e.target.value);
+      saveView(state.treeView.zoom);
       render("tree", +$(".focus").dataset.id);
     };
     drawMap();
@@ -583,6 +587,7 @@ async function action(key) {
     return refreshSecurity("Passkey removed.");
   }
   if (name === "logout") {
+    await pendingView;
     await security("logout");
     location.reload();
     return;

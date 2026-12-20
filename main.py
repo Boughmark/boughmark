@@ -87,6 +87,10 @@ with archive() as db:
     INSERT INTO passkey_info(device) SELECT id FROM devices
       WHERE NOT EXISTS (SELECT 1 FROM passkey_info WHERE device=devices.id);
     CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,birth TEXT,place TEXT,death TEXT,source TEXT);
+    CREATE TABLE IF NOT EXISTS tree_views(uid INTEGER PRIMARY KEY, depth INTEGER NOT NULL, zoom INTEGER);
+    CREATE TRIGGER IF NOT EXISTS forget_tree_view AFTER DELETE ON accounts BEGIN
+      DELETE FROM tree_views WHERE uid=old.id;
+    END;
     CREATE TABLE IF NOT EXISTS home_people(uid INTEGER PRIMARY KEY, person INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS forget_account_home AFTER DELETE ON accounts BEGIN
       DELETE FROM home_people WHERE uid=old.id;
@@ -322,6 +326,23 @@ def consume(req, kind):
     return item[2]
 
 
+@app.post("/api/tree-view")
+async def save_tree_view(request: Request):
+    uid = auth(request)["id"]
+    body = await request.json()
+    require(isinstance(body, dict) and "zoom" in body, "Invalid tree view.")
+    depth, zoom = body.get("depth"), body["zoom"]
+    require(type(depth) is int and 1 <= depth <= 4, "Invalid generation range.")
+    require(zoom is None or (type(zoom) is int and 15 <= zoom <= 180), "Invalid zoom.")
+    with archive() as db:
+        db.execute(
+            """insert into tree_views(uid,depth,zoom) select id,?,? from accounts where id=?
+               on conflict(uid) do update set depth=excluded.depth,zoom=excluded.zoom""",
+            (depth, zoom, uid),
+        )
+    return {}
+
+
 @app.post("/api/home-person")
 async def set_home_person(request: Request):
     uid = auth(request)["id"]
@@ -356,13 +377,18 @@ async def status(request: Request):
     with archive() as db:
         uid = current_user(request)
         user = db.execute(
-            """select name,role,person from accounts left join home_people on uid=id where id=?""",
+            """select name,role,person,depth,zoom from accounts
+               left join home_people h on h.uid=accounts.id
+               left join tree_views v on v.uid=accounts.id where accounts.id=?""",
             (uid,),
         ).fetchone()
         return {
             "setup": not db.execute("select 1 from accounts").fetchone(),
             "approvalRequired": guarded,
             "signed": bool(user),
+            "treeView": {"depth": user["depth"] or 3, "zoom": user["zoom"]}
+            if user
+            else None,
             "homePerson": user["person"] if user else None,
             "name": user["name"] if user else None,
             "role": user["role"] if user else None,

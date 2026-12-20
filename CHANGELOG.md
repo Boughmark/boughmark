@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.4.1-alpha
+
+- Set the generation range and adjust zoom with **+** or **−**. Boughmark saves both to your account and opens on your home person at the next sign-in, even on another device.
+- **Fit tree** gives a temporary overview. **Center** restores your preferred zoom around the current selection. **Home** returns to your saved person.
+- Previous releases did not store view settings. Choose them once after upgrading. Until then the tree uses automatic zoom and up to seven generations.
+- Back up your archive and rebuild the containers with Docker Compose. Startup adds the view preference table automatically.
+
 ## v0.4.0-alpha
 
 - Choose **Set as home person** on a profile to center the tree there after every sign-in. Use **Home** to return after exploring, or **Center** to recenter the current selection.

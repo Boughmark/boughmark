@@ -4,9 +4,9 @@
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore up to nine generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.4.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.4.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.4.1-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.4.1-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
-Open a profile and choose **Set as home person** to start each visit there. **Home** returns to that person after you explore. **Center** keeps the current selection.
+Open a profile and choose **Set as home person** to start each visit there. **Home** returns to that person after you explore. Your generation range and manual zoom are saved automatically. **Fit tree** is temporary. **Center** restores your zoom around the current selection.
 
 ## Try it locally
 

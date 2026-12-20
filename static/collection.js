@@ -373,6 +373,27 @@ function viewer(ph) {
     pos = list.indexOf(ph);
   return `<div class="lightbox"><div class="frame"><div class="lens"><img class="full" src="/api/photo/${ph.id}" alt="${esc(ph.title)}"></div><div class="controls">${list.length > 1 && pos >= 0 ? btn("prev", "← Previous") + (pos + 1) + " / " + list.length + btn("next", "Next →") : ""}${btn("magnify", "Zoom in")}${btn("reset", "Fit")}</div></div><div class="caption">`;
 }
+function restoreZoom() {
+  autoScale = state.treeView.zoom === null;
+  if (!autoScale) zoom = state.treeView.zoom / 100;
+}
+// Serialize writes and skip superseded clicks while a request is in flight.
+let pendingView = Promise.resolve();
+function saveView(percent) {
+  const view = { depth, zoom: percent };
+  state.treeView = view;
+  pendingView = pendingView.then(async () => {
+    if (view !== state.treeView) return;
+    try {
+      await request("tree-view", JSON.stringify(view));
+    } catch {
+      if (view === state.treeView)
+        notice(
+          "Tree view could not be saved. Change zoom or generations to retry.",
+        );
+    }
+  });
+}
 function browse(name, key, id) {
   if (name === "revise") {
     revise(id);
@@ -387,14 +408,16 @@ function browse(name, key, id) {
     render("research");
   } else if (name === "entry") entry(id);
   else if (["smaller", "larger", "center", "fitTree"].includes(name)) {
-    autoScale = false;
-    zoom =
-      name === "center"
-        ? 1
-        : Math.max(
-            0.15,
-            Math.min(1.8, zoom + (name === "larger" ? 0.1 : -0.1)),
-          );
+    if (name === "center") restoreZoom();
+    else if (name !== "fitTree") {
+      autoScale = false;
+      const percent = Math.max(
+        15,
+        Math.min(180, Math.round(zoom * 100) + (name === "larger" ? 10 : -10)),
+      );
+      zoom = percent / 100;
+      saveView(percent);
+    }
     drawMap(name === "fitTree");
   } else if (name === "filter") {
     photoFilter = key.split(":")[1];

@@ -189,6 +189,11 @@ def trial(browser):
     v("connections/invite", {"label": "Guest"}, 403)
     a("family/share", dict(kind="people", item=1, on=True))
     a("family/share", dict(kind="photos", item=1, on=True))
+    for invalid in [(0, 100), (5, 100), (True, 90), (2, 14), (2, 181), (1, False)]:
+        v("tree-view", {"depth": invalid[0], "zoom": invalid[1]}, 400)
+    v("tree-view", {"depth": 1, "zoom": 120})
+    assert v("status")["treeView"] == {"depth": 1, "zoom": 120}
+    assert a("status")["treeView"] == {"depth": 3, "zoom": None}
     v("home-person", {"person": 2}, 404)
     v("home-person", {"person": True}, 404)
     v("home-person", {"person": 1})

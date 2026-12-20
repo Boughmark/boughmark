@@ -303,7 +303,13 @@ def test(browser):
     p.locator('[data-do="goHome"]').wait_for()
     p.locator(".node:not(.focus) .person").first.click()
     p.locator(".focus", has_text="Zoë Orchard").wait_for()
+    p.locator("#depth").select_option("4")
+    click("+")
+    click("+")
+    preferred = p.locator("#scale").inner_text()
+    click("Fit tree")
     click("Home")
+    assert p.locator("#scale").inner_text() == preferred
     p.locator(".focus", has_text="Eli Orchard").wait_for()
     click("Account settings")
     click("Security")
@@ -319,6 +325,9 @@ def test(browser):
     submit(totp.now())
     p.get_by_role("heading", name="Family tree", exact=True).wait_for()
     p.locator(".focus", has_text="Eli Orchard").wait_for()
+    assert p.locator("#depth").input_value() == "4"
+    assert p.locator("#scale").inner_text() == preferred
+    print("PASS sign-in restores zoom and generation range", flush=True)
     assert p.evaluate("""() => {
       const pan=document.querySelector('.pan'), box=pan.getBoundingClientRect();
       const f=document.querySelector('.focus').getBoundingClientRect();
