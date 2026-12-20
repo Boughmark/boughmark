@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Boughmark">
+ <rect width="96" height="96" rx="26" fill="#133f34"/>
+ <g fill="#f7f3e7">
+  <path d="M43 79V56C26 56 15 45 15 29Q39 29 43 50V35h7v30Q54 44 79 44Q79 70 50 71v8l-3.5-3z"/>
+  <path d="M35 69Q18 70 17 56Q32 55 35 69ZM52 40Q51 20 73 18Q74 37 52 40Z"/>
+ </g>
+ <path fill="#edb563" d="M46 35Q30 24 46 10Q61 24 46 35Z"/>
+</svg>

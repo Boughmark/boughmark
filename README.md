@@ -1,8 +1,10 @@
+<img src="static/mark.svg" width="72" alt="">
+
 # Boughmark
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore five generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**Preview** · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.1.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.1.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
 ## Try it locally
 
