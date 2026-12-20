@@ -389,6 +389,17 @@ def test(browser):
         assert p.locator(".chart .union").count() == 1
         branch = p.locator(".chart .branch")
         assert branch.count() == 1 and branch.locator("line").count() == 12
+        assert branch.locator("path").count() == 2
+        assert branch.evaluate("""g => {
+          const lines = [...g.querySelectorAll('line')];
+          return [...g.querySelectorAll('path')].every(arc => {
+            const length = arc.getTotalLength(), r = arc.getBBox().width;
+            const touches = p => lines.some(l => [1,2].some(i =>
+              Math.hypot(l['x'+i].baseVal.value-p.x,l['y'+i].baseVal.value-p.y)<0.05));
+            return r > 0 && r <= 16.01 && Math.abs(length - Math.PI*r/2)<0.05 &&
+              touches(arc.getPointAtLength(0)) && touches(arc.getPointAtLength(length));
+          });
+        }""")
         assert p.evaluate("""()=>{const nodes=[...document.querySelectorAll('.node')];
           const rail=document.querySelector('.branch').getBoundingClientRect();
           return Math.abs(rail.left-nodes[2].getBoundingClientRect().left-nodes[2].getBoundingClientRect().width/2)<2 &&
@@ -416,7 +427,7 @@ def test(browser):
           const parent=document.querySelector('.node[data-id="3"]').getBoundingClientRect();
           const segments=[...document.querySelectorAll(".chart .branch")].at(-1).querySelectorAll('line');
           const line=segments[0].getBoundingClientRect();
-          return segments.length===1 && line.width===0 &&
+          return segments[0].parentNode.childElementCount===1 && line.width===0 &&
             Math.abs(line.left-child.left-child.width/2)<2 &&
             Math.abs(line.bottom-child.top)<2 &&
             Math.abs(line.top-parent.top-parent.height/2)<2 &&

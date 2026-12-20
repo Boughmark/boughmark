@@ -223,21 +223,46 @@ function vertical(x, top, bottom) {
     ? ""
     : `<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}"/>`;
 }
+// Round only the outside elbows. A through-line at a junction stays straight.
+function roundedRail(xs, start, y, stem, end) {
+  const left = Math.min(stem, xs[0]),
+    right = Math.max(stem, xs.at(-1));
+  if (left === right)
+    return vertical(stem, Math.min(start, end), Math.max(start, end));
+  let lo = left,
+    hi = right,
+    lines = "";
+  function leg(x, edge) {
+    const inward = x === left ? 1 : x === right ? -1 : 0;
+    const through = x === stem && (x === xs[0] || x === xs.at(-1));
+    const radius =
+      inward && !through
+        ? Math.min(16, Math.abs(edge - y) - 3, (right - left) / 2)
+        : 0;
+    let tip = y;
+    if (radius > 0) {
+      tip += Math.sign(edge - y) * radius;
+      const tangent = x + inward * radius;
+      if (inward > 0) lo = tangent;
+      else hi = tangent;
+      const sweep = inward * (edge - y) > 0 ? 1 : 0;
+      lines += `<path d="M${x} ${tip} A${radius} ${radius} 0 0 ${sweep} ${tangent} ${y}"/>`;
+    }
+    lines += vertical(x, Math.min(edge, tip), Math.max(edge, tip));
+  }
+  for (const x of xs) leg(x, start);
+  leg(stem, end);
+  return lines + horizontal(lo, hi, y);
+}
 function familyLines(xs, ys, from, bottom, rail, top, union) {
   const stem = (xs[0] + xs.at(-1)) / 2;
   let lines = "";
   if (!union && xs.length > 1) {
     const join = bottom + 12;
-    for (const x of xs) lines += vertical(x, bottom, join);
-    lines += horizontal(xs[0], xs.at(-1), join);
+    lines = roundedRail(xs, bottom, join, stem, join);
     from = join;
   }
-  if (ys.length === 1 && ys[0] === stem)
-    return lines + vertical(stem, from, top);
-  lines += vertical(stem, from, rail);
-  lines += horizontal(Math.min(stem, ys[0]), Math.max(stem, ys.at(-1)), rail);
-  for (const x of ys) lines += vertical(x, rail, top);
-  return lines;
+  return lines + roundedRail(ys, top, rail, stem, from);
 }
 function drawMap(fit = false) {
   const chart = $(".chart"),
