@@ -13,11 +13,23 @@ def check(ok, why):
         raise HTTPException(422, why)
 
 
-def parse(raw):
+def decode_ged(raw):
+    encoding = "utf-8-sig"
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encoding = "utf-16"
+    elif re.search(rb"(?im)^1 CHAR (ANSI|WINDOWS-1252|CP1252)\s*$", raw[:4096]):
+        encoding = "cp1252"
     try:
-        lines = raw.decode("utf-8-sig").splitlines()
+        return raw.decode(encoding)
     except UnicodeError:
-        raise HTTPException(422, "Convert the file to UTF-8 before importing.")
+        raise HTTPException(
+            422, "Convert the file to UTF-8 before importing."
+        ) from None
+
+
+def parse(raw):
+    lines = decode_ged(raw).splitlines()
+    check(len(lines) <= 175000, "Split the tree into smaller files before import.")
     records = {}
     stack = []
     photos = []
@@ -43,6 +55,7 @@ def parse(raw):
             record["type"] = tag
         else:
             path = ".".join(stack[1:])
+            check(path != "type", "Invalid GEDCOM tag.")
             record[path].append(value or "")
             if stack == ["HEAD", "GEDC", "VERS"]:
                 version = value
@@ -75,6 +88,13 @@ def parse(raw):
             ]
         if r["type"] == "FAM":
             parents = r["HUSB"] + r["WIFE"]
+            check(
+                all(
+                    k in records and records[k]["type"] == "INDI"
+                    for k in parents + r["CHIL"]
+                ),
+                "Missing family member.",
+            )
             check(len(parents) <= 2, "This family needs manual review before import.")
             if len(parents) == 2:
                 edges.add((*sorted(parents), "partner"))

@@ -1,9 +1,11 @@
-"""One local owner, one ASGI worker. Challenges and sessions expire on restart."""
+"""One family archive, one ASGI worker. Challenges and sessions expire on restart."""
 
 import base64
+import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -27,7 +29,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-from genealogy import accept, parse, preview
+from exchange import export, ingest
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 origin = os.environ["ORIGIN"]
@@ -56,7 +58,11 @@ def archive():
 
 with archive() as db:
     db.executescript("""
-    PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE, role TEXT, password TEXT, seed TEXT, last INTEGER, handle BLOB);
+    CREATE TABLE IF NOT EXISTS invites(name TEXT PRIMARY KEY COLLATE NOCASE, role TEXT, digest BLOB UNIQUE, expires INTEGER);
+    CREATE TABLE IF NOT EXISTS recovery(uid INTEGER, digest BLOB PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS shared(kind TEXT,item INTEGER,primary key(kind,item));
+    CREATE TABLE IF NOT EXISTS media_map(batch INTEGER,path TEXT,photo INTEGER,primary key(batch,path));
     CREATE TABLE IF NOT EXISTS owner(id INTEGER PRIMARY KEY CHECK(id=1), password TEXT, seed TEXT, last INTEGER, handle BLOB);
     CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub BLOB, counter INTEGER);
     CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,birth TEXT,place TEXT,death TEXT,source TEXT);
@@ -65,6 +71,14 @@ with archive() as db:
     CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY,title TEXT,original BLOB,preview BLOB);
     CREATE TABLE IF NOT EXISTS tags(photo INTEGER,person INTEGER,PRIMARY KEY(photo,person));
     """)
+
+    if "uid" not in [r[1] for r in db.execute("pragma table_info(devices)")]:
+        db.execute("alter table devices add column uid integer default 1")
+    db.execute(
+        "insert or ignore into accounts select id,'Owner','owner',password,seed,last,handle from owner"
+    )
+    db.execute("delete from owner")
+    db.execute("pragma user_version=4")
 
 
 def require(condition, message="Sign in again", status=400):
@@ -80,7 +94,11 @@ async def boundary(request, call_next):
         return Response(status_code=403)
     if request.method == "POST":
         size = request.headers.get("content-length", "")
-        limit = 16_000_000 if request.url.path == "/api/photo" else 4_000_000
+        limit = (
+            128_000_000
+            if request.url.path.startswith("/api/import/")
+            else (16_000_000 if request.url.path == "/api/photo" else 4_000_000)
+        )
         if len(size) > 10 or not size.isdecimal() or int(size) > limit:
             return JSONResponse({"detail": "Upload exceeds the size limit."}, 413)
     try:
@@ -104,11 +122,118 @@ def index():
 
 
 def session(request):
-    return sessions.get(request.cookies.get(cookie), 0)
+    return sessions.get(request.cookies.get(cookie), (0, 0))[0]
 
 
-def auth(request):
-    require(session(request) > time.time(), status=401)
+def current_user(request):
+    expiry, uid = sessions.get(request.cookies.get(cookie), (0, 0))
+    return uid if expiry > time.time() else 0
+
+
+def auth(request, roles=("owner", "editor", "viewer"), recent=False):
+    uid = current_user(request)
+    require(uid, status=401)
+    with archive() as db:
+        user = db.execute(
+            "select id,name,role from accounts where id=?", (uid,)
+        ).fetchone()
+    require(user, status=401)
+    require(user["role"] in roles, "You do not have permission for this action.", 403)
+    if recent:
+        require(
+            session(request) > time.time() + 28500,
+            "Sign in again before managing access.",
+        )
+    return user
+
+
+def invalidate(uid):
+    for k, (_, who) in list(sessions.items()):
+        if uid == who:
+            sessions.pop(k, None)
+
+
+def digest(value):
+    require(
+        isinstance(value, str) and 20 <= len(value) <= 128, "Invalid or expired code."
+    )
+    return hashlib.sha256(value.strip().encode()).digest()
+
+
+def qr(res, kind, name, payload):
+    seed = pyotp.random_base32()
+    challenge(res, kind, (seed, payload))
+    image = io.BytesIO()
+    qrcode.make(pyotp.TOTP(seed).provisioning_uri(name, issuer_name="Boughmark")).save(
+        image, format="PNG"
+    )
+    return {"qr": base64.b64encode(image.getvalue()).decode(), "name": name}
+
+
+@app.post("/api/family/{action}")
+async def family(action: str, request: Request):
+    body = await request.json()
+    auth(request, ("owner",), recent=action in {"invite", "revoke"})
+    with archive() as db:
+        if action == "list":
+            return {
+                "members": [
+                    dict(r)
+                    for r in db.execute("select id,name,role from accounts where id!=1")
+                ],
+                "pending": [
+                    dict(r)
+                    for r in db.execute(
+                        "select name,role from invites where expires>?", (time.time(),)
+                    )
+                ],
+            }
+        if action == "share":
+            kind, item = body.get("kind"), body.get("item")
+            require(
+                kind in ("people", "photos")
+                and type(item) is int
+                and db.execute(f"select 1 from {kind} where id=?", (item,)).fetchone(),
+                "Unknown item.",
+            )
+            if body.get("on") is True:
+                db.execute("insert or ignore into shared values(?,?)", (kind, item))
+            else:
+                db.execute("delete from shared where kind=? and item=?", (kind, item))
+            return {}
+        name = body.get("name", "")
+        require(
+            isinstance(name, str)
+            and re.fullmatch(r"[a-zA-Z0-9._-]{2,40}", name)
+            and name.lower() != "owner",
+            "Choose a unique username of 2 to 40 letters, numbers, dots, underscores or hyphens.",
+        )
+        if action == "revoke":
+            db.execute("delete from invites where name=?", (name,))
+            member = db.execute(
+                "select id from accounts where name=? and id!=1", (name,)
+            ).fetchone()
+            if member:
+                uid = member[0]
+                invalidate(uid)
+                for table in ("devices", "recovery"):
+                    db.execute(f"delete from {table} where uid=?", (uid,))
+                db.execute("delete from accounts where id=?", (uid,))
+            return {}
+        require(
+            action == "invite" and body.get("role") in ("viewer", "editor"),
+            "Choose a role.",
+        )
+        require(
+            not db.execute("select 1 from accounts where name=?", (name,)).fetchone(),
+            "Username already registered.",
+        )
+        code = secrets.token_urlsafe(24)
+        db.execute(
+            "insert or replace into invites values(?,?,?,?)",
+            (name, body["role"], digest(code), int(time.time()) + 86400),
+        )
+        return {"code": code}
 
 
 def set_cookie(response, value, ttl, name=cookie):
@@ -122,10 +247,10 @@ def set_cookie(response, value, ttl, name=cookie):
     )
 
 
-def signin(req, res):
+def signin(req, res, uid):
     ident = secrets.token_urlsafe()
     sessions.pop(req.cookies.get(cookie), None)
-    sessions[ident] = time.time() + 28800
+    sessions[ident] = (time.time() + 28800, uid)
     set_cookie(res, ident, 28800)
     attempts.clear()
     return {"ok": True}
@@ -142,7 +267,7 @@ def challenge(res, kind, data):
     now = time.time()
     for cache in [sessions, challenges]:
         for k, v in list(cache.items()):
-            if (v if cache is sessions else v[0]) < now:
+            if v[0] < now:
                 cache.pop(k, None)
     require(len(challenges) < 80, "Too many requests.", 429)
     token = secrets.token_urlsafe()
@@ -162,10 +287,20 @@ def consume(req, kind):
 @app.get("/api/status")
 async def status(request: Request):
     with archive() as db:
+        uid = current_user(request)
+        user = db.execute(
+            "select name,role from accounts where id=?", (uid,)
+        ).fetchone()
         return {
-            "setup": not db.execute("select 1 from owner").fetchone(),
-            "signed": session(request) > time.time(),
-            "keys": db.execute("select count(*) from devices").fetchone()[0],
+            "setup": not db.execute("select 1 from accounts").fetchone(),
+            "signed": bool(user),
+            "name": user["name"] if user else None,
+            "role": user["role"] if user else None,
+            "keys": db.execute(
+                "select count(*) from devices where uid=?", (uid,)
+            ).fetchone()[0]
+            if user
+            else db.execute("select count(*) from devices").fetchone()[0],
         }
 
 
@@ -173,8 +308,33 @@ async def status(request: Request):
 async def security(action: str, request: Request, response: Response):
     body = await request.json()
     require(isinstance(body, dict))
+    uid = current_user(request)
+    if action == "codes":
+        auth(request, recent=True)
+        codes = [secrets.token_urlsafe(24) for _ in range(6)]
+        with archive() as db:
+            db.execute("delete from recovery where uid=?", (uid,))
+            db.executemany(
+                "insert into recovery values(?,?)", [(uid, digest(c)) for c in codes]
+            )
+        return {"codes": codes}
     with archive() as db:
-        owner = db.execute("select * from owner").fetchone()
+        owner = db.execute("select * from accounts where id=1").fetchone()
+        if action in ("join", "recover"):
+            rate()
+            d = digest(body.get("ticket"))
+            if action == "join":
+                account = db.execute(
+                    "select name from invites where digest=? and expires>?",
+                    (d, time.time()),
+                ).fetchone()
+            else:
+                account = db.execute(
+                    "select name from accounts join recovery on accounts.id=recovery.uid where digest=?",
+                    (d,),
+                ).fetchone()
+            require(account, "Invalid or expired code.")
+            return qr(response, action, account["name"], d)
         if action == "logout":
             sessions.pop(request.cookies.get(cookie), None)
             response.delete_cookie(cookie)
@@ -182,14 +342,8 @@ async def security(action: str, request: Request, response: Response):
         if action == "begin":
             require(not owner)
             rate()
-            seed = pyotp.random_base32()
-            challenge(response, "setup", seed)
-            image = io.BytesIO()
-            qrcode.make(
-                pyotp.TOTP(seed).provisioning_uri("Owner", issuer_name="Boughmark")
-            ).save(image, format="PNG")
-            return {"qr": base64.b64encode(image.getvalue()).decode()}
-        if action in ("setup", "login"):
+            return qr(response, "setup", "Owner", None)
+        if action in ("setup", "login", "join-finish", "recover-finish"):
             rate()
             pw = body.get("password", "")
             code = body.get("code", "")
@@ -202,19 +356,54 @@ async def security(action: str, request: Request, response: Response):
                 "Use a 14–256 character password and six-digit code.",
             )
             step = int(time.time()) // 30
-            if action == "setup":
-                require(not owner)
-                seed = consume(request, "setup")
+            if action != "login":
+                kind = action.split("-")[0]
+                seed, d = consume(request, kind)
                 require(
                     pyotp.TOTP(seed).verify(code),
-                    "Incorrect code. Scan the new QR and retry.",
+                    "Incorrect code. Restart enrollment with a fresh QR.",
                 )
-                db.execute(
-                    "insert into owner values(1,?,?,?,?)",
-                    (passwords.hash(pw), seed, step, secrets.token_bytes(32)),
-                )
+                fields = (passwords.hash(pw), seed, step, secrets.token_bytes(32))
+                if kind == "setup":
+                    require(not owner)
+                    db.execute(
+                        "insert into accounts values(1,'Owner','owner',?,?,?,?)", fields
+                    )
+                    uid = 1
+                elif kind == "join":
+                    invite = db.execute(
+                        "select * from invites where digest=? and expires>?",
+                        (d, time.time()),
+                    ).fetchone()
+                    require(invite, "Invalid or expired invitation.")
+                    uid = db.execute(
+                        "insert into accounts(name,role,password,seed,last,handle) values(?,?,?,?,?,?)",
+                        (invite["name"], invite["role"], *fields),
+                    ).lastrowid
+                    db.execute("delete from invites where digest=?", (d,))
+                else:
+                    record = db.execute(
+                        "select uid from recovery where digest=?", (d,)
+                    ).fetchone()
+                    require(record, "Invalid recovery code.")
+                    uid = record[0]
+                    db.execute(
+                        "update accounts set password=?,seed=?,last=?,handle=? where id=?",
+                        (*fields, uid),
+                    )
+                    db.execute("delete from devices where uid=?", (uid,))
+                    db.execute("delete from recovery where uid=?", (uid,))
+                    invalidate(uid)
+                    if uid == 1:
+                        db.execute("delete from invites")
             else:
-                require(owner)
+                name = body.get("name") or "Owner"
+                require(isinstance(name, str))
+                owner = db.execute(
+                    "select * from accounts where name=?", (name,)
+                ).fetchone()
+                require(owner, "Invalid password or code.", 401)
+                uid = owner["id"]
                 try:
                     passwords.verify(owner["password"], pw)
                 except VerificationError:
@@ -224,12 +413,13 @@ async def security(action: str, request: Request, response: Response):
                     "Invalid or already used code. Wait for a fresh code.",
                     401,
                 )
-                db.execute("update owner set last=?", (step,))
-            return signin(request, response)
+                db.execute("update accounts set last=? where id=?", (step, uid))
+            return signin(request, response, uid)
         require(owner)
         enroll = action.startswith("enroll")
         if enroll:
-            auth(request)
+            owner = db.execute("select * from accounts where id=?", (uid,)).fetchone()
+            require(owner, status=401)
             require(
                 session(request) > time.time() + 28500,
                 "Sign out and back in to add a passkey.",
@@ -245,7 +435,7 @@ async def security(action: str, request: Request, response: Response):
                 opts = wa.generate_registration_options(
                     rp_id=rp,
                     rp_name="Boughmark",
-                    user_name="Owner",
+                    user_name=owner["name"],
                     user_id=owner["handle"],
                     exclude_credentials=keys,
                     authenticator_selection=AuthenticatorSelectionCriteria(
@@ -258,33 +448,35 @@ async def security(action: str, request: Request, response: Response):
                 opts = wa.generate_authentication_options(
                     rp_id=rp, allow_credentials=keys, user_verification=uv
                 )
-            challenge(response, action, opts.challenge)
+            challenge(response, action + str(uid), opts.challenge)
             return json.loads(wa.options_to_json(opts))
         require(action in ("enroll-finish", "unlock-finish"))
         args = dict(
             credential=body,
             expected_rp_id=rp,
             expected_origin=origin,
-            expected_challenge=consume(request, action.split("-")[0]),
+            expected_challenge=consume(request, action.split("-")[0] + str(uid)),
             require_user_verification=True,
         )
         try:
             if enroll:
                 result = wa.verify_registration_response(**args)
                 db.execute(
-                    "insert into devices values(?,?,?)",
+                    "insert into devices values(?,?,?,?)",
                     (
                         base64.urlsafe_b64encode(result.credential_id)
                         .rstrip(b"=")
                         .decode(),
                         result.credential_public_key,
                         result.sign_count,
+                        uid,
                     ),
                 )
                 return {"ok": True}
             key = db.execute(
                 "select * from devices where id=?", (body["id"],)
             ).fetchone()
+            uid = key["uid"]
             result = wa.verify_authentication_response(
                 **args,
                 credential_public_key=key["pub"],
@@ -296,13 +488,44 @@ async def security(action: str, request: Request, response: Response):
             )
         except Exception:
             raise HTTPException(400, "Passkey verification failed.") from None
-        return signin(request, response)
+        return signin(request, response, uid)
 
 
 @app.get("/api/archive")
 async def data(request: Request):
-    auth(request)
+    user = auth(request)
     with archive() as db:
+        if user["role"] == "viewer":
+            people = [
+                dict(r)
+                for r in db.execute(
+                    "select id,name,birth,death,place,'' as source from people where id in (select item from shared where kind='people')"
+                )
+            ]
+            ids = {r["id"] for r in people}
+            photos = [
+                dict(r)
+                for r in db.execute(
+                    "select id,title from photos where id in (select item from shared where kind='photos')"
+                )
+            ]
+            pics = {p["id"] for p in photos}
+            return dict(
+                people=people,
+                photos=photos,
+                imports=[],
+                shared=[],
+                links=[
+                    dict(r)
+                    for r in db.execute("select * from links")
+                    if r["a"] in ids and r["b"] in ids
+                ],
+                tags=[
+                    dict(r)
+                    for r in db.execute("select * from tags")
+                    if r["person"] in ids and r["photo"] in pics
+                ],
+            )
         return {
             name: [dict(row) for row in db.execute(query)]
             for name, query in {
@@ -310,32 +533,45 @@ async def data(request: Request):
                 "links": "select * from links",
                 "photos": "select id,title from photos order by id desc",
                 "tags": "select * from tags",
-                "imports": "select id from imports order by id desc",
+                "imports": "select id from imports order by id desc"
+                if user["role"] == "owner"
+                else "select id from imports where 0",
+                "shared": "select * from shared"
+                if user["role"] == "owner"
+                else "select * from shared where 0",
             }.items()
         }
 
 
 @app.post("/api/import/{action}")
 async def import_tree(action: str, request: Request):
-    auth(request)
+    auth(request, ("owner",))
     raw = await request.body()
-    require(0 < len(raw) <= 4_000_000, "Select a UTF-8 GEDCOM under 4 MB.")
+    require(action in ("preview", "apply"))
+    choices = json.loads(request.headers.get("x-decisions", "{}"))
     with archive() as db:
-        old = db.execute("select id from imports where raw=?", (raw,)).fetchone()
-        if old:
-            return {"replay": True}
-        tree = parse(raw)
-        plan = preview(db, tree)
-        if action == "preview":
-            return plan
-        require(action == "apply")
-        decisions = json.loads(request.headers.get("x-decisions", "{}"))
-        return accept(db, tree, plan, raw, decisions)
+        return ingest(db, raw, action == "apply", choices, store_photo)
+
+
+@app.get("/api/export")
+async def download_tree(request: Request, version: str = "7", photos: bool = True):
+    auth(request, ("owner",), recent=True)
+    require(version in ("7", "5.5.1"), "Invalid GEDCOM version.")
+    with archive() as db:
+        raw = export(db, version, photos)
+    ext = ("gdz" if version == "7" else "zip") if photos else "ged"
+    return Response(
+        raw,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="boughmark-{version}.{ext}"'
+        },
+    )
 
 
 @app.get("/api/original/{item}")
 async def original(item: int, request: Request):
-    auth(request)
+    auth(request, ("owner",))
     with archive() as db:
         row = db.execute("select raw from imports where id=?", (item,)).fetchone()
         require(row, "Missing file", 404)
@@ -353,31 +589,37 @@ Image.MAX_IMAGE_PIXELS = 24_000_000
 
 @app.post("/api/photo")
 async def upload(request: Request):
-    auth(request)
+    auth(request, ("owner", "editor"))
     raw = await request.body()
+    title = request.query_params.get("title", "").strip()[:120] or "Untitled"
+    with archive() as db:
+        return store_photo(db, raw, title)
+
+
+def store_photo(db, raw, title):
     try:
-        with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as im:
+        with Image.open(
+            io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP", "GIF", "TIFF", "BMP"]
+        ) as im:
             require(im.width * im.height <= 24_000_000, "Maximum 24 megapixels.")
             im.thumbnail((1800, 1800))
             out = io.BytesIO()
             ImageOps.exif_transpose(im).convert("RGB").save(out, "JPEG", quality=89)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
         raise HTTPException(400, "Use a valid JPEG, PNG or WebP under 24 megapixels.")
-    title = request.query_params.get("title", "").strip()[:120] or "Untitled"
-    with archive() as db:
-        old = db.execute("select id from photos where original=?", (raw,)).fetchone()
-        if old:
-            return {"id": old[0], "replay": True}
-        pid = db.execute(
-            "insert into photos(title,original,preview) values(?,?,?)",
-            (title, raw, out.getvalue()),
-        ).lastrowid
-        return {"id": pid}
+    old = db.execute("select id from photos where original=?", (raw,)).fetchone()
+    if old:
+        return {"id": old[0], "replay": True}
+    pid = db.execute(
+        "insert into photos(title,original,preview) values(?,?,?)",
+        (title, raw, out.getvalue()),
+    ).lastrowid
+    return {"id": pid}
 
 
 @app.post("/api/tags/{photo}/{person}")
 async def toggle(photo: int, person: int, request: Request):
-    auth(request)
+    auth(request, ("owner", "editor"))
     with archive() as db:
         require(
             db.execute("select 1 from photos where id=?", (photo,)).fetchone()
@@ -392,7 +634,17 @@ async def toggle(photo: int, person: int, request: Request):
 
 @app.get("/api/photo/{item}")
 async def show(item: int, request: Request, download: bool = False):
-    auth(request)
+    user = auth(request)
+    if user["role"] == "viewer":
+        with archive() as view:
+            require(
+                not download
+                and view.execute(
+                    "select 1 from shared where kind='photos' and item=?", (item,)
+                ).fetchone(),
+                "Photo unavailable.",
+                403,
+            )
     with archive() as db:
         row = db.execute(
             "select original,preview from photos where id=?", (item,)
@@ -412,7 +664,7 @@ async def show(item: int, request: Request, download: bool = False):
 
 @app.post("/api/person")
 async def save_person(request: Request):
-    auth(request)
+    auth(request, ("owner", "editor"))
     data = await request.json()
     require(isinstance(data, dict), "Invalid person.")
     values = [data.get(k, "") for k in ("name", "birth", "place", "death", "source")]

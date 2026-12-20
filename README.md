@@ -1,40 +1,41 @@
 # Boughmark
 
-A local, single-owner family archive. **Phase 3 preview, 20 December 2026.** This is an early application for evaluation with synthetic data. Keep your existing genealogy master and original photos. The cover illustration is AI-generated and separate from the library.
+Local family archive · Phase 4 preview · 20 December 2026
 
-## Start
+Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
 
-Run `docker compose up -d --build` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. Use localhost exactly. The default origin is enforced for requests and passkeys. The app binds to loopback and needs no external API. Use a trusted host and complete setup immediately. The first local user to complete setup becomes the owner.
+## Accounts and family sharing
 
-1. Choose **Create my archive**. Scan the QR with an authenticator and set a unique password of at least 14 characters. The QR expires after five minutes. Use a fresh code on every sign-in.
-2. In **Security**, choose **Add passkey** within five minutes of sign-in. Follow the device prompt and test sign-in before relying on it. Keep a second enrolled device and your authenticator. There is no email reset, recovery-code flow or credential revocation UI yet.
-3. Try [the invented Orchard family](tests/orchard.ged) under **Import**. Review possible matches. Linking keeps the existing details and adds the incoming relationships. Exact file replay changes nothing. There is no undo after accepting a batch.
-4. Use **Family tree** to search and navigate. Select the highlighted person to edit details, view birth evidence or add a parent, partner or child. Use **Photos** to upload and tag a person. Photos and original GEDCOM files can be downloaded after sign-in.
+1. Create your archive with a unique password of at least 14 characters and an authenticator app. Use a fresh code on every password sign-in. Under **Security**, add a passkey with device verification and generate recovery codes. Store the codes privately outside this device. They appear once.
+2. Open **Security → Family access**. Choose a username and role. Deliver the single-use invitation code privately. The recipient selects **Join the family** at sign-in within 24 hours, then sets a password and scans their own authenticator QR. Reissuing an invitation for the same name replaces the previous one.
+3. Open a person or photo and choose **Share with viewers**. All viewers share one selection. Sharing a photo exposes the whole preview and title, including anyone visible in it. Review each picture for private details. Viewer access can be removed at the item level. Revoking a family member removes their account and ends their sessions. Copies already seen or saved cannot be recalled.
 
-## Boundaries
+| Role | Access |
+| --- | --- |
+| Owner | All records, original imports, bulk import and export, invitations, revocation and visibility |
+| Editor | All people, citations and photos including original images, person edits, adding relatives, uploads and tagging. Grant only to trusted relatives. |
+| Viewer | Selected people with names, dates and birthplace, links between selected people and explicitly shared previews. No sources, original downloads or writes. |
 
-- Python, FastAPI, one Uvicorn worker, browser-native JavaScript and SQLite. A standalone projection replaces the proposed Gramps adapter for this first build. No desktop software, cloud account, separate genealogy server or GPU required. No sync, multi-user sharing, background ML or remote deployment.
-- UTF-8 GEDCOM 5.5.x and 7 subset, up to 4 MB, 10,000 people and 300 match decisions per file. Reads the first name field, birth date and place, first birth citation, death date and FAM parent/child and partner links. Other fields, including vendor crops, remain in the original. No automatic URL fetching, attachment resolution, GEDZIP or regenerated GEDCOM of edited data. The original download does not include subsequent edits.
-- Duplicate suggestions use normalized full names, ignoring punctuation and accents. The first 20 candidates per name can include earlier rows in the same file. Review dates, place and identity manually. Name variants can be missed. Manual additions are independent of this review. A failed import rolls back the batch.
-- JPEG, PNG and WebP uploads up to 16 MB and 24 megapixels. The library stores original bytes, resized previews and person tags. Exact photo reuploads reuse the existing photo. No face detection or automatic crop selection.
-- Password authentication requires Argon2id verification and a current TOTP. Passkeys require WebAuthn user verification. Sessions expire after eight hours or on restart. A single process owns rate limits and challenges. Protect the host, browser and Docker daemon. The volume includes sensitive authentication material and is not encrypted by the app. No production security review. Do not expose this development configuration to a network.
+**Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
 
-## Storage and testing
+The app binds to loopback. Family members can use separate browser sessions on the same host. Remote access needs a separate stable HTTPS origin and a reviewed deployment. Do not expose the development port. One worker manages sessions and throttling. Sessions expire after eight hours or on restart. The server verifies request origins and user-verified WebAuthn assertions. Protect host and Docker access.
 
-The named volume `boughmark_archive` holds the entire SQLite archive under `/data`. Use `docker compose stop` and `docker compose start`. Removing the volume destroys the archive. Keep protected offline backups before upgrades. Restore procedures and ARM64 support are not qualified yet.
+## GEDCOM and photographs
 
-Run the record checks after building the app.
+**Import** accepts GEDCOM 5.5.x or 7, ZIP with one GEDCOM, or GEDZIP. Use UTF-8, BOM-marked UTF-16 or declared ANSI/Windows-1252. Keep relative paths such as `media/portrait.png` intact. Match by exact normalized path, including case. Never fetch embedded URLs. Include the same GEDCOM with its images later to fill unresolved paths. Changed bytes at an already matched path require review and a separate upload. Retain the source ZIP separately.
 
-```sh
-docker run --rm --network none -v "$PWD/tests:/tests:ro" -e PYTHONPATH=/app boughmark-app python /tests/records.py
-```
+Try [the invented Orchard family](tests/orchard.ged). Matching normalizes full names and presents dates and places. Review suggestions before accepting. A match keeps existing profile details and adds relationships. Files with missing family members, self-links or ancestry cycles fail atomically. Exact replays add no people. Manual entries and spelling variants may still duplicate a person. There is no undo for accepted imports.
 
-With a local Chromium executable and uv, run the browser checks in a fresh randomly named project. Its temporary volume is removed on exit.
+Use **Family tree** to search and navigate, then select a person for evidence, edits or new relatives. Upload images under **Photos** and tag people. The database stores originals, previews and tags. Tagged person links are distinct from face coordinates.
 
-```sh
-BOUGH_PORT=18741 uv run --no-project --with playwright --with pyotp --with pillow --with zxing-cpp python tests/browser.py
-```
+Owners can export the current archive from **Import**. Choose GEDCOM 7 with photos (.gdz), 5.5.1 with photos (.zip), or plain text in either version. Plain GEDCOM references files but contains no image bytes. Original GEDCOM downloads return the unchanged source file. Bundles include **every** photo, even untagged ones, and all private records.
 
-The browser checks use a synthetic authenticator, a virtual WebAuthn device and fictional records. Linux x86-64 passed enrollment, passkey login, rejected and valid authenticator codes, restart persistence, import review, exact replay, tagging, original downloads, logged-out denial, editing and responsive checks at 320, 390 and 1400 pixels. Hardware passkeys and Apple Silicon remain untested.
+The exporter carries imported record trees, rewrites references, overlays supported edits and adds new families and media. The editor exposes primary names, birth and death data, first birth citation, family links and photos. It does not interpret every GEDCOM construct. Alternate event types, vendor crop fields and other extensions can survive as data without editable controls. Header metadata and cross-version syntax may change. GEDCOM is not a full-fidelity database backup. ANSEL, non-image attachments, native Gramps packages and exhaustive vendor conformance remain outside this release.
 
-Private development preview. Choose a distribution license and review dependencies and assets before public release.
+Limits per transfer include 8 MB GEDCOM, 128 MB compressed and expanded bundle, 3,000 entries, 16 MB and 24 megapixels per picture, 10,000 people, 175,000 lines and 300 match decisions with up to 20 suggestions per name. JPEG, PNG, GIF, TIFF, BMP and WebP are supported in bundles. The app does not download remote media or synchronize with a desktop genealogy service.
+
+## Operation
+
+[Backup and recovery runbook](RECOVERY.md) · [Test evidence and reproduction](TESTING.md)
+
+This private preview uses FastAPI, SQLite and a browser client. Keep your existing genealogy master until your own migration has been checked. Choose a distribution license and review assets and dependencies before public release.

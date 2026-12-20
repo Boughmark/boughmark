@@ -11,6 +11,31 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 768m
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as h; h.urlopen(h.Request('http://127.0.0.1:8000/api/status',headers={'Host':os.environ['ORIGIN'].split('//')[1]}),timeout=3)"
+      interval: 15s
+      start_interval: 2s
+      start_period: 15s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
+  backup:
+    build: .
+    command: ["python", "backup.py", "schedule"]
+    volumes: ["archive:/data:ro", "backups:/backups"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    stop_grace_period: 2s
 volumes:
   archive:
+  backups:

@@ -7,3 +7,8 @@ data/
 !tests/orchard.ged
 .ruff_cache/
 .pytest_cache/
+*.sqlite*
+*.gdz
+*.gedcom
+*.zip
+backups/

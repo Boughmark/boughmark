@@ -707,3 +707,30 @@ input::file-selector-button {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.codes {
+  padding: 16px;
+  background: #eef0e7;
+  border-radius: 12px;
+  margin: 16px 0;
+  user-select: all;
+}
+.codes code {
+  display: block;
+  font-size: 14px;
+  line-height: 2.1;
+  overflow-wrap: anywhere;
+}
+body:not([data-role="owner"]) [data-do="import"],
+[data-role="viewer"]
+  :is(
+    [data-do^="edit:"],
+    [data-do^="relative:"],
+    [data-do^="tag:"],
+    [data-do="new"],
+    .upload,
+    #tag,
+    a[download],
+    a[href*="download=true"]
+  ) {
+  display: none;
+}

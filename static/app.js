@@ -58,25 +58,26 @@ async function start() {
   if (state.signed) {
     db = await request("archive");
     $("#account").hidden = false;
+    document.body.dataset.role = state.role;
     render("home");
     return;
   }
   welcome(
     state.setup
       ? `<small class="tag">Your private archive</small><h1>Every family has a story.</h1><p>Bring your family tree and photographs together on this computer. Set up the owner account with a password and an authenticator app.</p>${btn("setup", "Create my archive →", "action")}`
-      : `<small class="tag">Private archive</small><h1>Welcome back</h1><p>Sign in to your family archive.</p>${state.keys ? btn("unlock", "Sign in with a passkey", "action") + "<p>Or use your password and authenticator</p>" : ""}${credentials(false)}`,
+      : `<small class="tag">Private archive</small><h1>Welcome back</h1><p>Sign in to your family archive.</p>${state.keys ? btn("unlock", "Sign in with a passkey", "action") + "<p>Or use your password and authenticator</p>" : ""}${credentials(false)}<div class="flow">${btn("join", "Join the family")}${btn("recover", "Recover account")}</div>`,
   );
 }
 function welcome(content) {
   main.innerHTML = `<div class="welcome"><div class="cover"><small>Boughmark &nbsp; / &nbsp; Illustrated archive</small></div><div>${content}</div></div>`;
 }
 function credentials(setup) {
-  return `<form id="credentials"><label>${setup ? "Create a password · 14 characters minimum" : "Password"}<input name="password" autocomplete="${setup ? "new" : "current"}-password" type="password" required minlength="14" maxlength="256"></label><label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="6 digits"></label><button class="action">${setup ? "Finish setup" : "Sign in"} →</button></form>`;
+  return `<form id="credentials">${setup ? "" : '<label>Username<input name="name" autocomplete="username" value="Owner"></label>'}<label>${setup ? "Create a password · 14 characters minimum" : "Password"}<input name="password" autocomplete="${setup ? "new" : "current"}-password" type="password" required minlength="14" maxlength="256"></label><label>Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required placeholder="6 digits"></label><button class="action">${setup ? "Finish setup" : "Sign in"} →</button></form>`;
 }
 async function setup() {
   const result = await security("begin");
   welcome(
-    `<small class="tag">Owner setup</small><h2>Secure your archive</h2><p>Scan this code in your authenticator app. Keep access to it and add a backup passkey after signing in. There is no email reset.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}`,
+    `<small class="tag">Owner setup</small><h2>Secure your archive</h2><p>Scan this code in your authenticator app. Keep access to it and add a backup passkey after signing in. After signing in, generate and save recovery codes in Security.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}`,
   );
 }
 async function passkey(register) {
@@ -100,7 +101,7 @@ async function passkey(register) {
 }
 function account() {
   modal(
-    `<h2>Security</h2><p>Password and authenticator verification are enabled. You can also use a passkey verified by your device.</p><h3>${state.keys} registered passkey${state.keys === 1 ? "" : "s"}</h3><div class="flow">${btn("enroll", "Add passkey", "action")}${btn("logout", "Sign out")}</div><p>Adding a passkey requires a sign-in within the last five minutes. Sessions end after eight hours or on server restart.</p>`,
+    `<small>${esc(state.name)} · ${state.role}</small><h2>Security</h2><div class="flow">${state.role === "owner" ? btn("family", "Family access", "action") : ""}${btn("codes", "Generate recovery codes")}</div><p>Password and authenticator verification are enabled. You can also use a passkey verified by your device.</p><h3>${state.keys} registered passkey${state.keys === 1 ? "" : "s"}</h3><div class="flow">${btn("enroll", "Add passkey", "action")}${btn("logout", "Sign out")}</div><p>Adding a passkey requires a sign-in within the last five minutes. Sessions end after eight hours or on server restart.</p>`,
   );
 }
 const person = (id) => db.people.find((p) => p.id === id);
@@ -127,7 +128,9 @@ function home() {
       )
     : btn(
         "photos",
-        '<span><small>Illustrative cover</small><h2>Add your first photograph</h2></span><span class="circle">↗</span>',
+        state.role === "viewer"
+          ? "<span><small>Family archive</small><h2>Shared photographs</h2></span>"
+          : '<span><small>Illustrative cover</small><h2>Add your first photograph</h2></span><span class="circle">↗</span>',
         "photo",
       );
   return (
@@ -141,7 +144,9 @@ function home() {
         .slice(0, 3)
         .map((p) => row(p))
         .join("") ||
-      "<p>Import a GEDCOM file to discover the people and relationships in your tree.</p>"
+      (state.role === "owner"
+        ? "<p>Import a GEDCOM file to discover the people and relationships in your tree.</p>"
+        : "<p>No people shared yet.</p>")
     }${db.people.length ? btn("tree", "Explore family tree →") : btn("import", "Choose a tree →")}</div></div><div class="row"><h2>Photographs</h2>${btn("photos", "Open library →")}</div>${tiles(db.photos.slice(0, 6))}`
   );
 }
@@ -158,7 +163,7 @@ function relatives(id) {
 function profile(id) {
   const p = person(id);
   modal(
-    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${Object.entries(
+    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}${shareButton("people", id)}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${Object.entries(
       relatives(id),
     )
       .map(([k, list]) =>
@@ -209,14 +214,14 @@ function listPeople(q = "") {
 function photos() {
   return (
     heading("Photo library", "Photographs") +
-    `<div class="field"><label>Upload a photograph<input type="file" id="image" accept="image/jpeg,image/png,image/webp"></label><p>JPEG, PNG or WebP · Up to 16 MB and 24 megapixels. Your original stays available for download.</p></div>` +
+    `<div class="field upload"><label>Upload a photograph<input type="file" id="image" accept="image/jpeg,image/png,image/webp"></label><p>JPEG, PNG or WebP · Up to 16 MB and 24 megapixels. Your original stays available for download.</p></div>` +
     tiles(db.photos)
   );
 }
 function photo(id) {
   const ph = db.photos.find((p) => p.id === id);
   modal(
-    `<img class="full" src="/api/photo/${id}" alt="${esc(ph.title)}"><h2>${esc(ph.title)}</h2><a href="/api/photo/${id}?download=true">Download original</a><h3 class="record">People in this photo</h3>${db.people
+    `<img class="full" src="/api/photo/${id}" alt="${esc(ph.title)}"><h2>${esc(ph.title)}</h2><a href="/api/photo/${id}?download=true">Download original</a><div>${shareButton("photos", id)}</div><h3 class="record">People in this photo</h3>${db.people
       .filter((p) => tagged(id, p.id))
       .map(
         (p) =>
@@ -240,7 +245,7 @@ function photo(id) {
 function imports() {
   return (
     heading("GEDCOM 5.5.x and 7", "Import a tree") +
-    `<div class="field"><p>Review people and relationships before saving. The archive keeps the original file. This version displays the first name record, birth, death date, birth citation and family links. Upload and tag photos separately.</p><label>Choose a UTF-8 GEDCOM file · 4 MB maximum<input id="ged" type="file" accept=".ged,.gedcom"></label><section id="plan"></section><div class="note"><h3>Original files</h3>${db.imports.map((item) => `<p><a href="/api/original/${item.id}">Download import ${item.id} (.ged)</a></p>`).join("") || "<p>No imports yet.</p>"}</div></div>`
+    `<div class="field"><p>Review people and relationships before saving. The archive keeps the original file. Include photos with relative paths inside a ZIP or GEDZIP. External links stay offline.</p><label>GEDCOM up to 8 MB or photo bundle up to 128 MB<input id="ged" type="file" accept=".ged,.gedcom,.zip,.gdz"></label><section id="plan"></section><div class="note"><h3>Export family archive</h3><p>Includes all people and private details. Photo bundles include the original files. Sign in again if more than five minutes have passed.</p><div class="flow">${["7", "5.5.1"].map((v) => `<button class="action" data-do="export:${v}:1">GEDCOM ${v} + photos</button><button class="link" data-do="export:${v}:0">GEDCOM ${v} only</button>`).join("")}</div></div><div class="note"><h3>Original files</h3>${db.imports.map((item) => `<p><a href="/api/original/${item.id}">Download import ${item.id} (.ged)</a></p>`).join("") || "<p>No imports yet.</p>"}</div></div>`
   );
 }
 async function review(selected) {
@@ -254,7 +259,7 @@ async function review(selected) {
     return;
   }
   $("#plan").innerHTML =
-    `<h2>Review import</h2><p>GEDCOM ${esc(info.version)} · ${info.count} people · ${info.links} relationships · ${info.media} media references</p>${info.media || info.extras.length ? `<p class="alert">Media links are not fetched. Extensions stay in the original file. ${esc(info.extras.join(", "))}</p>` : ""}<h3>${info.matches.length} possible duplicates</h3><p>Names are compared without accents or punctuation. Linking keeps the existing person’s details and adds relationships. Review dates and places before deciding.</p><form id="apply">${info.matches.map((m) => `<div class="panel match"><label>${esc([m.name, m.birth, m.place].filter(Boolean).join(" · "))}<select required name="${m.i}"><option value="">Choose how to import</option><option value="0">Keep as a separate person</option>${m.choices.map((c) => `<option value="${c.id}">Link to ${esc([c.name, c.birth, c.place].filter(Boolean).join(" · "))} (${c.id < 0 ? "file row " + -c.id : "#" + c.id})</option>`).join("")}</select></label></div>`).join("")}<button class="action">Save to archive</button></form>`;
+    `<h2>Review import</h2><p>GEDCOM ${esc(info.version)} · ${info.count} people · ${info.links} relationships · ${info.media} media references</p>${info.media || info.extras.length ? `<p class="alert">${info.found} photo files · ${info.missing} unresolved paths. Remote URLs will not be fetched. ${esc(info.extras.join(", "))}</p>` : ""}<h3>${info.matches.length} possible duplicates</h3><p>Names are compared without accents or punctuation. Linking keeps the existing person’s details and adds relationships. Review dates and places before deciding.</p><form id="apply">${info.matches.map((m) => `<div class="panel match"><label>${esc([m.name, m.birth, m.place].filter(Boolean).join(" · "))}<select required name="${m.i}"><option value="">Choose how to import</option><option value="0">Keep as a separate person</option>${m.choices.map((c) => `<option value="${c.id}">Link to ${esc([c.name, c.birth, c.place].filter(Boolean).join(" · "))} (${c.id < 0 ? "file row " + -c.id : "#" + c.id})</option>`).join("")}</select></label></div>`).join("")}<button class="action">Save to archive</button></form>`;
 }
 function render(next, id) {
   dialog.close();
@@ -263,7 +268,7 @@ function render(next, id) {
     home: "Home",
     tree: "Family tree",
     photos: "Photos",
-    import: "Import",
+    ...(state.role === "owner" ? { import: "Import" } : {}),
   })
     .map(([k, v]) => btn(k, v, k === page ? "on" : ""))
     .join("");
@@ -280,8 +285,35 @@ async function tag(id, pid) {
 async function action(key) {
   const [name, ...args] = key.split(":");
   const [id, pid] = args.map(Number);
+  if (
+    [
+      "join",
+      "recover",
+      "cancel",
+      "family",
+      "codes",
+      "revoke",
+      "share",
+    ].includes(name)
+  )
+    return extraAction(name, key, id, pid);
   if (name === "close") return dialog.close();
   if (!state.signed && name === "home") return;
+  if (name === "export") {
+    const [, v, media] = key.split(":");
+    const r = await fetch("/api/export?version=" + v + "&photos=" + media);
+    if (!r.ok) throw Error((await r.json()).detail);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await r.blob());
+    link.download =
+      "boughmark-" +
+      v +
+      "." +
+      (media === "0" ? "ged" : v === "7" ? "gdz" : "zip");
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    return;
+  }
   if (name === "setup") return setup();
   if (name === "unlock" || name === "enroll") return passkey(name === "enroll");
   if (name === "account") return account();
@@ -337,14 +369,20 @@ document.addEventListener("submit", (e) => {
   const form = e.target;
   run(async () => {
     const values = Object.fromEntries(new FormData(form));
+    if (["ticket", "invite"].includes(form.id)) return extraForm(form, values);
     if (form.id === "credentials") {
       try {
-        await security(state.setup ? "setup" : "login", values);
+        await security(
+          enrollment ? enrollment + "-finish" : state.setup ? "setup" : "login",
+          values,
+        );
       } catch (err) {
         if (state.setup) await setup();
+        else if (enrollment) ticket(enrollment);
         throw err;
       }
       await start();
+      enrollment = "";
       if (!state.keys) account();
     }
     if (form.id === "edit") {
@@ -392,3 +430,82 @@ function editor(id, relative) {
     `<h2>${id ? "Edit person" : relative ? "Add a relative" : "Add a person"}</h2><form id="edit" data-id="${id || 0}" data-relative="${relative || 0}">${relative ? `<label>Relationship to ${esc(person(relative).name)}<select name="role" required><option value="">Choose relationship</option><option value="parent">Parent</option><option value="partner">Partner</option><option value="child">Child</option></select></label>` : ""}${fields.map(([name, label]) => `<label>${label}<input name="${name}" maxlength="2048" value="${esc(p[name])}" ${name === "name" ? "required" : ""}></label>`).join("")}<button class="action">Save person</button></form>`,
   );
 }
+let enrollment = "";
+const familyApi = (name, body = {}) =>
+  request("family/" + name, JSON.stringify(body), {
+    "Content-Type": "application/json",
+  });
+function ticket(kind) {
+  enrollment = kind;
+  const join = kind === "join";
+  welcome(
+    `<h2>${join ? "Join the family" : "Recover your account"}</h2><p>${join ? "Use the private invitation code from the archive owner." : "Use one of your saved recovery codes. Completing recovery replaces your password, authenticator and passkeys and signs out other sessions."}</p><form id="ticket"><label>${join ? "Invitation" : "Recovery"} code<input type="password" name="ticket" required autocomplete="off"></label><button class="action">Continue →</button>${btn("cancel", "Back")}</form>`,
+  );
+}
+function shareButton(kind, id) {
+  if (state.role !== "owner") return "";
+  const on = db.shared.some((r) => r.kind === kind && r.item === id);
+  return btn(
+    "share:" + id + ":" + Number(!on) + ":" + kind,
+    on ? "Stop sharing with viewers" : "Share with viewers",
+  );
+}
+async function family() {
+  const members = await familyApi("list");
+  modal(`<h2>Family access</h2><p>Viewers see only people and photo previews you share. Open a person or photo to share it with all viewers. Editors see the whole archive, including originals, and can edit people and photos.</p>
+ <form id="invite"><label>Username<input name="name" required minlength="2" maxlength="40" autocomplete="off"></label><label>Access<select name="role"><option value="viewer">Viewer · Selected items</option><option value="editor">Editor · All records</option></select></label><button class="action">Create invitation</button></form>
+ ${[...members.members, ...members.pending].map((x) => `<div class="row note"><span>${esc(x.name)} · ${x.role} ${x.id ? "" : " · Pending"}</span>${btn("revoke:" + x.name, "Revoke")}</div>`).join("")}`);
+}
+async function extraAction(name, key, id, pid) {
+  if (name === "join" || name === "recover") return ticket(name);
+  if (name === "cancel") return location.reload();
+  if (name === "family") return family();
+  if (name === "codes") {
+    if (!confirm("Replace all saved recovery codes?")) return;
+    const { codes } = await security("codes");
+    return modal(
+      `<h2>Recovery codes</h2><p>Save these privately now. Any one code can reset this account. Recovery invalidates the entire set.</p><div class="codes">${codes.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${btn("close", "I saved my codes", "action")}`,
+    );
+  }
+  if (name === "revoke") {
+    if (confirm("Remove this account or invitation and end its sessions?")) {
+      await familyApi("revoke", { name: key.split(":")[1] });
+      return family();
+    }
+    return;
+  }
+  if (name === "share") {
+    const kind = key.split(":")[3];
+    if (
+      pid &&
+      !confirm(
+        "Make this " +
+          (kind === "photos"
+            ? "photo preview and title"
+            : "person’s name, dates and birthplace") +
+          " visible to every viewer?",
+      )
+    )
+      return;
+    await familyApi("share", { kind, item: id, on: Boolean(pid) });
+    db = await request("archive");
+    return kind === "photos" ? photo(id) : profile(id);
+  }
+}
+async function extraForm(form, fields) {
+  if (form.id === "invite") {
+    const { code } = await familyApi("invite", fields);
+    modal(
+      `<h2>Invite ${esc(fields.name)}</h2><p>Share this one-use code privately. It expires in 24 hours. Choose Join the family on the sign-in screen.</p><div class="codes"><code>${esc(code)}</code></div>${btn("family", "Back to family access")}`,
+    );
+  }
+  if (form.id === "ticket") {
+    const result = await security(enrollment, { ticket: fields.ticket.trim() });
+    welcome(
+      `<small>${enrollment === "join" ? "Invitation" : "Recovery"}</small><h2>${esc(result.name)}</h2><p>Scan the new QR with your authenticator. Choose a new password of at least 14 characters.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}${btn("cancel", "Cancel")}`,
+    );
+  }
+}
+dialog.addEventListener("close", () => {
+  if (!dialog.open) $("article").replaceChildren();
+});
