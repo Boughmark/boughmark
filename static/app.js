@@ -57,6 +57,7 @@ async function start() {
   state = await request("status");
   if (state.signed) {
     db = await request("archive");
+    evidence = state.role === "owner" ? await request("research") : [];
     $("#account").hidden = false;
     document.body.dataset.role = state.role;
     render("home");
@@ -170,7 +171,7 @@ function relatives(id) {
 function profile(id) {
   const p = person(id);
   modal(
-    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}${shareButton("people", id)}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${Object.entries(
+    `<h2>${esc(p.name)}</h2>${btn("tree:" + id, "Show in tree →", "action")}<div class="flow">${btn("edit:" + id, "Edit person")}${btn("relative:" + id, "Add relative")}${shareButton("people", id)}</div><div class="detail">${p.birth || p.place ? "Born · " + esc([p.birth, p.place].filter(Boolean).join(" / ")) : "Birth unknown"}${p.death ? "<br>Died · " + esc(p.death) : ""}${p.source ? `<details><summary>Birth evidence</summary>${esc(p.source)}</details>` : ""}</div>${associated("people", id)}${Object.entries(
       relatives(id),
     )
       .map(([k, list]) =>
@@ -184,51 +185,44 @@ function profile(id) {
   );
 }
 function tree(id) {
-  const p = person(id) || db.people[0];
+  const p = person(id) || anchorPerson();
   if (!p)
     return (
       heading("Archive", "Family tree", btn("new", "Add person", "action")) +
       "<p>No people yet.</p>" +
       btn("import", "Import GEDCOM", "action")
     );
-  const group = relatives(p.id);
-  const branch = (label, list) =>
-    list.length
-      ? `<small>${label}</small><div class="branch">${list.map((x) => row(x, "tree")).join("")}</div>`
-      : "";
   return (
     heading(
-      String(db.people.length) + " people",
+      db.people.length + " people",
       "Family tree",
       btn("new", "Add person", "action"),
-    ) +
-    `<div class="tree">${branch("Parents", group.Parents)}${group.Parents.length ? '<div class="connector"></div>' : ""}<div class="branch focus">${row(p)}</div>${group.Children.length ? '<div class="connector"></div>' : ""}${branch("Children", group.Children)}<div class="record">${branch("Partners", group.Partners)}</div><p>Select the highlighted person for details or a relative to follow their branch.</p></div><h2>People</h2><input id="find" type="search" placeholder="Find a person" aria-label="Find a person"><section id="list"></section>`
+    ) + branchMap(p)
   );
 }
 function listPeople(q = "") {
   const list = db.people.filter((p) =>
-    p.name.toLowerCase().includes(q.toLowerCase()),
+    searchText(p.name).includes(searchText(q)),
   );
   $("#list").innerHTML =
-    list
-      .slice(0, 100)
-      .map((p) => row(p, "tree"))
-      .join("") +
-      (list.length > 100
-        ? "<p>Showing the first 100. Refine your search.</p>"
-        : "") || "<p>No matching people.</p>";
+    list.map((p) => row(p, "tree")).join("") || "<p>No matching people.</p>";
 }
 function photos() {
   return (
-    heading("Photo library", "Photographs") +
+    heading(db.photos.length + " photographs", "Photo library") +
     `<div class="field upload"><label>Upload a photograph<input type="file" id="image" accept="image/jpeg,image/png,image/webp"></label><p>JPEG, PNG or WebP · Up to 16 MB and 24 megapixels. Your original stays available for download.</p></div>` +
-    tiles(db.photos)
+    tabs(
+      ["All", "Tagged", "Untagged"].map((x) => [x, x]),
+      photoFilter,
+      "filter",
+    ) +
+    '<input type="search" id="photoSearch" aria-label="Search photos" placeholder="Find a photo or person"><section id="gallery"></section>'
   );
 }
 function photo(id) {
   const ph = db.photos.find((p) => p.id === id);
   modal(
-    `<img class="full" src="/api/photo/${id}" alt="${esc(ph.title)}"><h2>${esc(ph.title)}</h2><a href="/api/photo/${id}?download=true">Download original</a><div>${shareButton("photos", id)}</div><h3 class="record">People in this photo</h3>${db.people
+    `${viewer(ph)}<h2>${esc(ph.title)}</h2><a href="/api/photo/${id}?download=true">Download original</a><div>${shareButton("photos", id)}</div><h3 class="record">People in this photo</h3>${db.people
       .filter((p) => tagged(id, p.id))
       .map(
         (p) =>
@@ -246,7 +240,7 @@ function photo(id) {
               "",
             )}</select></label><button class="action">Tag person</button></form>`
         : btn("import", "Import people first →")
-    }`,
+    }${associated("photos", id)}</div></div>`,
   );
 }
 function imports() {
@@ -275,12 +269,19 @@ function render(next, id) {
     home: "Home",
     tree: "Family tree",
     photos: "Photos",
-    ...(state.role === "owner" ? { import: "Import" } : {}),
+    ...(state.role === "owner"
+      ? { research: "Research", import: "Import" }
+      : {}),
   })
     .map(([k, v]) => btn(k, v, k === page ? "on" : ""))
     .join("");
-  main.innerHTML = { home, tree, photos, import: imports }[next](id);
-  if ($("#find")) listPeople();
+  main.innerHTML = { home, tree, photos, research, import: imports }[next](id);
+  if ($("#find")) {
+    listPeople();
+    drawMap();
+  }
+  if ($("#query")) results();
+  if ($("#gallery")) gallery();
   scrollTo(0, 0);
 }
 async function tag(id, pid) {
@@ -335,7 +336,7 @@ async function action(key) {
   if (name === "profile") return profile(id);
   if (name === "photo") return photo(id);
   if (name === "tag") return tag(id, pid);
-  render(name, id);
+  if (!browse(name, key, id)) render(name, id);
 }
 async function run(fn) {
   try {
@@ -353,6 +354,8 @@ document.addEventListener("click", (e) => {
   if (target) run(() => action(target.dataset.do));
 });
 document.addEventListener("input", (e) => {
+  if (e.target.id === "photoSearch") gallery();
+  if (e.target.id === "query") results();
   if (e.target.id === "find") listPeople(e.target.value);
 });
 document.addEventListener("change", (e) =>
@@ -416,6 +419,7 @@ document.addEventListener("submit", (e) => {
         "X-Decisions": JSON.stringify(choices),
       });
       file = null;
+      evidence = await request("research");
       db = await request("archive");
       render("tree");
       notice(

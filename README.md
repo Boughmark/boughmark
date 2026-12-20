@@ -1,6 +1,6 @@
 # Boughmark
 
-Local family archive · Phase 5 preview · 20 December 2026
+Local family archive · Phase 7 preview · 20 December 2026
 
 Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
 
@@ -13,7 +13,7 @@ Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:
 | Role | Access |
 | --- | --- |
 | Owner | All records, original imports, bulk import and export, invitations, revocation and visibility |
-| Editor | All people, citations and photos including original images, person edits, adding relatives, uploads and tagging. Grant only to trusted relatives. |
+| Editor | All people, primary birth evidence and photos including original images, person edits, adding relatives, uploads and tagging. Grant only to trusted relatives. |
 | Viewer | Selected people with names, dates and birthplace, links between selected people and explicitly shared previews. No sources, original downloads or writes. |
 
 **Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
@@ -39,3 +39,18 @@ Limits per transfer include 8 MB GEDCOM, 128 MB compressed and expanded bundle, 
 [Backup and recovery runbook](RECOVERY.md) · [Test evidence and reproduction](TESTING.md)
 
 This private preview uses FastAPI, SQLite and a browser client. Keep your existing genealogy master until your own migration has been checked. Choose a distribution license and review assets and dependencies before public release.
+
+## Exploring family history
+
+The family tree shows up to five generations centered on a person. Search the directory, select a relative to follow their branch, or open the highlighted card for details. Scroll or drag the canvas to explore, then use Center to return. Gold lines indicate partnerships. In Photos, filter by tagging status and search by title or person. Use the arrow keys to browse a selection, zoom in for details and use Fit to see the whole image.
+
+**Research** is a private, read-only view for the owner. Search each category, open an entry and follow links between people, photos, events, citations, sources and notes. Imported evidence retains its original values when a profile is edited. Regular GEDCOM imports project common events, notes and source references. Coverage varies by dialect.
+
+For a matching Gramps interpretation of a MyHeritage import, first verify a database backup. Use only a trusted gzip-compressed Gramps XML export of that same tree with unique matching _UID attributes on all people and families and unchanged relative media paths. Replace 1 with the import number. Check the preview totals against Gramps before applying.
+
+```sh
+docker compose exec -T app python research.py 1 < tree.gramps
+docker compose exec -T app python research.py 1 --apply < tree.gramps
+```
+
+This one-time supplement stores the indexed records in the archive database. It cannot replace an existing supplement. It does not import people, change original GEDCOM files, sync subsequent Gramps edits or add Gramps-only metadata to GEDCOM exports. Keep the Gramps master and database backups.

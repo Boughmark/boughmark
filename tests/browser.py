@@ -121,8 +121,20 @@ def test(browser):
     see("2 people · 1 relationships")
     click("Save to archive")
     see("Zoë Orchard")
+    p.locator("#list .person", has_text="Zoë Orchard").click()
     p.locator(".focus .person").click()
     see("Show in tree")
+    p.locator(".timeline .entry").first.click()
+    see("Related records")
+    p.keyboard.press("Escape")
+    click("Research")
+    p.locator("#query").fill("example bay")
+    assert p.locator("#results .entry").count() == 1
+    p.locator("#results .entry").click()
+    p.locator("dialog .entry").first.click()
+    see("Folio 17")
+    p.locator("dialog .entry", has_text="Imaginary parish").click()
+    see("Imaginary parish register")
     p.keyboard.press("Escape")
     click("Import")
     p.locator("#ged").set_input_files("tests/orchard.ged")
@@ -145,6 +157,11 @@ def test(browser):
     p.locator("select").select_option(label="Zoë Orchard · ABT 1902 #1")
     click("Tag person")
     see("Untag")
+    click("Zoom in")
+    assert p.locator(".lens img").evaluate(
+        "img=>img.width>img.parentElement.clientWidth"
+    )
+    click("Fit")
     assert (
         context.request.get(url + "/api/photo/1?download=true").body()
         == Path("static/album.png").read_bytes()
@@ -156,7 +173,7 @@ def test(browser):
     click("Home")
     for w in [1400, 390, 320]:
         p.set_viewport_size({"width": w, "height": 920})
-        for tab in ["Home", "Family tree", "Photos", "Import"]:
+        for tab in ["Home", "Family tree", "Photos", "Research", "Import"]:
             p.locator("nav").get_by_text(tab, exact=True).click()
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
                 w,

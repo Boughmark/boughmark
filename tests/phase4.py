@@ -164,7 +164,7 @@ def trial(browser):
     enroll(v, "join", ticket)
     v("security/join", {"ticket": ticket}, 400)
     assert not v("archive")["people"]
-    for path in ["photo/1", "original/1", "export"]:
+    for path in ["photo/1", "original/1", "export", "research"]:
         v(path, status=403)
     v("person", {"name": "Private"}, 403)
     v("family/list", {}, 403)
@@ -201,6 +201,7 @@ def trial(browser):
     enroll(editor, "join", a("family/invite", dict(name="Alex", role="editor"))["code"])
     editor("person", {"name": "Anna Orchard", "relative": 1, "role": "child"})
     editor("export", status=403)
+    editor("research", status=403)
     editor("family/invite", {"name": "extra", "role": "editor"}, 403)
     print(
         "PASS restricted viewer, editor, invite replay, session revocation and one-use account recovery",

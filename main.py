@@ -31,6 +31,7 @@ from webauthn.helpers.structs import (
 
 import approval
 from exchange import export, ingest
+import research
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 origin = os.environ["ORIGIN"]
@@ -84,6 +85,7 @@ with archive() as db:
         "insert or ignore into accounts select id,'Owner','owner',password,seed,last,handle from owner"
     )
     db.execute("delete from owner")
+    db.execute(research.SCHEMA)
     db.execute("pragma user_version=4")
 
 
@@ -514,6 +516,13 @@ async def security(action: str, request: Request, response: Response):
         except Exception:
             raise HTTPException(400, "Passkey verification failed.") from None
         return signin(request, response, uid)
+
+
+@app.get("/api/research")
+async def evidence(request: Request):
+    auth(request, ("owner",))
+    with archive() as db:
+        return research.read(db)
 
 
 @app.get("/api/archive")

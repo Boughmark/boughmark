@@ -24,3 +24,7 @@ The tests exercise selected fixtures. They do not establish exhaustive dialect c
 ## Phase 5
 
 Set REQUIRE_OWNER_APPROVAL=1 when running tests/browser.py to exercise the server approval flow. The unapproved request and a second browser are denied before the authorized browser completes enrollment. The remaining browser and three-archive tests also exercise existing authentication and restore paths.
+
+## Phase 7
+
+Run both browser suites as above. Run the seven record checks in the image with the tests mounted read-only using `python -m unittest discover -s /tests -p '*records.py'` with PYTHONPATH=/app. Linux and ARM64 tests covered connected research entries, photo zoom, responsive navigation, rejection of research requests from viewers and editors, restored sign-in and unchanged original files. The Gramps fixture exercises matching by UID, a rejected mismatch, family events, media notes and cross-batch links.
