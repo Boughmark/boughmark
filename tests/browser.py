@@ -160,7 +160,7 @@ def test(browser):
     see("6 unused codes available")
     click("Sign out")
     p.locator("#login .passkey").wait_for()
-    assert not p.locator("[name=password]").is_visible()
+    assert p.locator("[name=password]").is_visible()
     p.evaluate(
         """() => {navigator.credentials.get=async()=>{throw new DOMException('Cancelled','NotAllowedError')}}"""
     )
@@ -221,6 +221,8 @@ def test(browser):
     see("No matches to review.")
     print("PASS private guest comparison, owner review and deletion", flush=True)
     click("Family tree")
+    assert not p.locator("#list").is_visible()
+    p.locator("#find").fill("Zoe")
     p.locator("#list .person", has_text="Zoë Orchard").click()
     p.locator(".focus .person").click()
     see("Show in tree")
@@ -339,6 +341,15 @@ def test(browser):
       for(let b=3;b<=12;b++) for(const a of [1,2])db.links.push({a,b,kind:'parent'});
       render('tree',1);
     }""")
+    p.set_viewport_size({"width": 1920, "height": 955})
+    assert p.locator(".pan").bounding_box()["width"] >= 1900
+    assert p.locator(".pan").bounding_box()["height"] >= 800
+    assert not p.locator("#list").is_visible()
+    p.keyboard.press("/")
+    p.locator("#list .person").first.wait_for()
+    p.keyboard.press("Escape")
+    assert not p.locator("#list").is_visible()
+    p.locator("#depth").select_option("2")
     for zoom_button in ["−", "+", "Center"]:
         click(zoom_button)
         assert p.locator(".chart .union").count() == 1
@@ -348,6 +359,19 @@ def test(browser):
           const rail=document.querySelector('.branch').getBoundingClientRect();
           return Math.abs(rail.left-nodes[2].getBoundingClientRect().left-nodes[2].getBoundingClientRect().width/2)<2 &&
           Math.abs(rail.right-nodes.at(-1).getBoundingClientRect().right+nodes.at(-1).getBoundingClientRect().width/2)<2}""")
+    click("Fit tree")
+    assert p.evaluate("document.querySelector('.pan').scrollWidth<=innerWidth+1")
+    p.evaluate("""() => {
+      db.people.push({id:13,name:"Partner Example"},{id:14,name:"Child Example"});
+      db.links.push({a:3,b:13,kind:"partner"},{a:3,b:14,kind:"parent"},{a:13,b:14,kind:"parent"});
+      render("tree",4);
+    }""")
+    assert p.locator(".node").count() == 14
+    assert p.locator(".branch").count() == 2
+    assert p.locator(".union").count() == 2
+    print(
+        "PASS extended households, compact search, full-width tree and fit", flush=True
+    )
     print("PASS one shared branch for ten children at multiple zoom levels", flush=True)
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",

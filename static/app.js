@@ -121,7 +121,7 @@ function loginPage(hasKeys) {
     "action passkey",
   );
   return `<div id="login"><small class="tag">Private archive</small><h1>Welcome back</h1>
- ${hasKeys ? `<p>Use your device or password manager to open your family tree.</p>${passkey}<details id="passwordOption"><summary>Use password and authenticator</summary>${password}</details>` : password}
+ ${hasKeys ? `<div class="loginChoices"><section><h2>Passkey</h2><p>Use your device or password manager.</p>${passkey}</section><section><h2>Password &amp; 2FA</h2>${password}</section></div>` : password}
  <div class="flow">${btn("join", "Join the family")}${btn("recover", "Recover account")}</div></div>`;
 }
 async function refreshLogin() {
@@ -139,7 +139,6 @@ async function refreshLogin() {
     welcome(loginPage(true));
     if (keepPassword) {
       $("#credentials").replaceWith(form);
-      $("#passwordOption").open = true;
     }
   }
 }
@@ -209,6 +208,10 @@ function progress() {
     steps = 2 + Number(state.keys > 0) + Number(state.remaining > 0);
   $("#accountArea").hidden = false;
   $("#accountName").textContent = state.name;
+  $("#accountInitial").textContent =
+    Array.from(state.name.trim())[0]?.toUpperCase() || "?";
+  $("#accountStatus").textContent =
+    steps === 4 ? "Setup complete" : steps + " of 4 steps complete";
   button.title = "Account settings";
   button.innerHTML =
     `<span class="avatar">${esc(Array.from(state.name.trim())[0]?.toUpperCase() || "?")}</span>` +
@@ -333,15 +336,45 @@ function tree(id) {
       "<p>No people yet.</p>" +
       btn("import", "Import GEDCOM", "action")
     );
-  return (
-    heading(
-      db.people.length + " people",
-      "Family tree",
-      btn("new", "Add person", "action"),
-    ) + branchMap(p)
-  );
+  autoScale = true;
+  return branchMap(p);
 }
+function showPeople(open) {
+  if (!$("#find")) return;
+  $("#list").hidden = !open;
+  $("#find").setAttribute("aria-expanded", String(open));
+}
+document.addEventListener("focusin", (e) => {
+  if (e.target.id === "find") listPeople(e.target.value);
+  else if (!e.target.closest(".lookup")) showPeople(false);
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".lookup")) showPeople(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (!$("#find") || dialog.open) return;
+  if (e.key === "/" && !e.target.matches("input,textarea,select")) {
+    e.preventDefault();
+    $("#find").focus();
+    listPeople($("#find").value);
+  }
+  if (!e.target.closest(".lookup")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    $("#find").focus();
+    showPeople(false);
+  }
+  if (e.key === "Enter" && e.target.id === "find") $("#list .person")?.click();
+  if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+    e.preventDefault();
+    showPeople(true);
+    const items = [...document.querySelectorAll("#list .person")];
+    const index = items.indexOf(e.target);
+    (items[index + (e.key === "ArrowDown" ? 1 : -1)] || $("#find")).focus();
+  }
+});
 function listPeople(q = "") {
+  showPeople(true);
   const list = db.people.filter((p) =>
     searchText(p.name).includes(searchText(q)),
   );
@@ -422,7 +455,11 @@ function render(next, id) {
   }
   main.innerHTML = { home, tree, photos, research, import: imports }[next](id);
   if ($("#find")) {
-    listPeople();
+    $("#find").onclick = (e) => listPeople(e.target.value);
+    $("#depth").onchange = (e) => {
+      depth = Number(e.target.value);
+      render("tree", +$(".focus").dataset.id);
+    };
     drawMap();
   }
   if ($("#query")) results();
@@ -503,9 +540,6 @@ async function action(key) {
     button.disabled = true;
     try {
       await passkey(false);
-    } catch (error) {
-      if ($("#passwordOption")) $("#passwordOption").open = true;
-      throw error;
     } finally {
       button.disabled = false;
     }

@@ -84,50 +84,128 @@ function entry(i) {
 ${r.people.map((id) => row(person(id))).join("")}${tiles(db.photos.filter((p) => r.photos.includes(p.id)))}
 ${r.links.length ? "<h3>Related records</h3>" + entries(r.links.map((j) => evidence[j])) : ""}${btn("kind:" + r.kind, "Browse " + r.kind.toLowerCase() + " →")}`);
 }
-function branchMap(p) {
-  const { Parents, Partners, Children } = relatives(p.id);
-  const seen = new Set([p.id]);
-  const unique = (list) =>
-    list.filter((x) => !seen.has(x.id) && seen.add(x.id));
-  const parents = unique(Parents),
-    partners = unique(Partners),
-    children = unique(Children);
-  const rank = (x) =>
-    partners.findIndex((y) =>
-      relatives(x.id).Parents.some((n) => n.id === y.id),
+let depth = 3,
+  autoScale = true;
+// Lay out each household over the space reserved for its descendants.
+function treeLayout(focus) {
+  const seen = new Set(),
+    rows = new Map(),
+    cache = new Map();
+  function kin(p) {
+    if (!cache.has(p.id)) cache.set(p.id, relatives(p.id));
+    return cache.get(p.id);
+  }
+  function claim(list) {
+    return list.filter((x) => x && !seen.has(x.id) && seen.add(x.id));
+  }
+  const primary = claim([focus, ...kin(focus).Partners]);
+  if (primary.length > 2) [primary[0], primary[1]] = [primary[1], primary[0]];
+  const parents = primary.map((x) => claim(kin(x).Parents));
+  const direct = claim(kin(focus).Children);
+  const siblings = claim(kin(focus).Parents.flatMap((x) => kin(x).Children));
+  function place(p, x, y) {
+    if (!rows.has(y)) rows.set(y, []);
+    rows.get(y).push({ p, x });
+  }
+  function pack(items) {
+    return items.reduce((total, t) => total + t.width, 0);
+  }
+  function position(items, x) {
+    let start = x - pack(items) / 2;
+    for (const item of items) {
+      item.draw(start + item.width / 2);
+      start += item.width;
+    }
+  }
+  function group(members, level, branches) {
+    return {
+      width: Math.max(members.length, pack(branches)),
+      draw(x) {
+        members.forEach((p, i) =>
+          place(p, x + i - (members.length - 1) / 2, level),
+        );
+        position(branches, x);
+      },
+    };
+  }
+  function family(members, level, children) {
+    const rank = (c) =>
+      members.findIndex((m) => m !== focus && kin(c).Parents.includes(m));
+    const kids =
+      level < depth ? children || claim(kin(members[0]).Children) : [];
+    kids.sort((a, b) => rank(a) - rank(b));
+    const households = kids.map((c) => [c, ...claim(kin(c).Partners)]);
+    return group(
+      members,
+      level,
+      households.map((unit) => family(unit, level + 1)),
     );
-  children.sort((a, b) => rank(a) - rank(b));
-  const groups = [
-    ["Grandparents", unique(parents.flatMap((x) => relatives(x.id).Parents))],
-    ["Parents", parents],
-    [
-      "Family",
-      partners.length > 1
-        ? [partners[0], p, ...partners.slice(1)]
-        : [p, ...partners],
-    ],
-    ["Children", children],
-    [
-      "Grandchildren",
-      unique(children.flatMap((x) => relatives(x.id).Children)),
-    ],
-  ];
-  return `<div class="workbench"><aside><input id="find" type="search" placeholder="Find a person" aria-label="Find a person"><section id="list"></section></aside>
-<div class="map"><div class="toolbar"><b>${esc(p.name)}</b><div>${btn("smaller", "−")}${btn("center", "Center")}${btn("larger", "+")}</div></div>
-<div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="chart"><svg aria-hidden="true"></svg>${groups
-    .filter(([, a]) => a.length)
-    .map(
-      ([label, a]) =>
-        `<div class="generation">${a.map((x) => `<div class="node ${x === p ? "focus" : ""}" data-id="${x.id}"><small>${x === p ? "Selected" : label === "Family" ? "Partner" : label}</small>${row(x, x === p ? "profile" : "tree")}</div>`).join("")}</div>`,
-    )
-    .join("")}</div></div>
-<footer>Select a relative to follow their branch. Open the highlighted card for details.</footer></div></div>`;
+  }
+  const core = family(primary, 0, direct);
+  const sides = siblings.map((s) => family([s, ...claim(kin(s).Partners)], 0));
+  const split = Math.ceil(sides.length / 2);
+  position([...sides.slice(0, split), core, ...sides.slice(split)], 0);
+  const coreCenter =
+    rows.get(0).find((n) => n.p === primary[0]).x + (primary.length - 1) / 2;
+  function ancestors(unit, level) {
+    return group(
+      unit,
+      -level,
+      level < depth
+        ? unit.map((p) => ancestors(claim(kin(p).Parents), level + 1))
+        : [],
+    );
+  }
+  position(
+    parents.map((unit) => ancestors(unit, 1)),
+    coreCenter,
+  );
+  return [...rows.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, nodes]) => nodes.sort((a, b) => a.x - b.x));
 }
-function drawMap() {
+function branchMap(p) {
+  const rows = treeLayout(p),
+    all = rows.flat();
+  const min = Math.min(...all.map((n) => n.x)),
+    max = Math.max(...all.map((n) => n.x));
+  const card = ({ p: x, x: slot }) => {
+    const dates = [x.birth, x.death].map(
+      (d) => d?.match(/\b\d{4}\b/)?.[0] || "",
+    );
+    const years = dates[1] ? (dates[0] || "?") + " – " + dates[1] : dates[0];
+    const photo = portraits(x.id)[0];
+    return `<div class="node ${x === p ? "focus" : ""}" data-id="${x.id}" data-slot="${slot - min}" title="${esc(x.name)}"><button type="button" class="person" data-do="${x === p ? "profile" : "tree"}:${x.id}"><span class="face">${photo ? `<img loading="lazy" src="/api/photo/${photo.id}" alt="">` : esc(x.name[0])}</span><span><b>${esc(x.name)}</b>${years ? `<span class="muted">${years}</span>` : ""}</span></button></div>`;
+  };
+  return `<div class="workbench">
+ <div class="treebar">
+ <div class="treeTitle"><h1>Family tree</h1><span>${all.length} of ${db.people.length} people</span></div>
+ <label class="depth"><select id="depth" aria-label="Generations">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${depth === n ? "selected" : ""}>Up to ${2 * n + 1} generations</option>`).join("")}</select></label>
+ <div class="lookup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" autocomplete="off" placeholder="Find a person" aria-label="Find a person" aria-controls="list" aria-expanded="false"><section id="list" hidden></section></div>
+ ${btn("new", "Add person", "action")}</div>
+ <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="chart" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
+ <div class="maptools">${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
+ </div>`;
+}
+function drawMap(fit = false) {
   const chart = $(".chart"),
     pan = $(".pan");
   if (!chart) return;
+  const step = 178,
+    width = Number(chart.dataset.columns) * step + 32;
+  const height = chart.querySelectorAll(".generation").length * 116 + 36;
+  const ratio = Math.min(pan.clientWidth / width, pan.clientHeight / height, 1);
+  if (autoScale) zoom = Math.max(0.78, ratio);
+  if (fit) zoom = ratio;
   chart.style.zoom = zoom;
+  chart.style.width = width + "px";
+  chart.style.height = height + "px";
+  chart.style.left = Math.max(0, (pan.clientWidth / zoom - width) / 2) + "px";
+  chart.style.top = Math.max(0, (pan.clientHeight / zoom - height) / 2) + "px";
+  for (const n of chart.querySelectorAll(".node"))
+    n.style.marginLeft = +n.dataset.slot * step + 26 + "px";
+  $("#scale").textContent = Math.round(zoom * 100) + "%";
+
   const svg = chart.querySelector("svg");
   const nodes = new Map(
     [...chart.querySelectorAll(".node")].map((n) => [+n.dataset.id, n]),
@@ -187,10 +265,10 @@ function drawMap() {
         right = Math.max(stem, ys.at(-1));
       const radius = Math.min(9, (right - left) / 2, (rail - from) / 2);
       const turn = (x) => (x === left ? radius : x === right ? -radius : 0);
-      const a = turn(stem);
-      d += `M${stem} ${from}V${rail - Math.abs(a)}Q${stem} ${rail} ${stem + a} ${rail}M${left + radius} ${rail}H${right - radius}`;
+      const a = ys.includes(stem) ? 0 : turn(stem);
+      d += `M${stem} ${from}V${rail - Math.abs(a)}Q${stem} ${rail} ${stem + a} ${rail}M${left + (left === stem && !a ? 0 : radius)} ${rail}H${right - (right === stem && !a ? 0 : radius)}`;
       for (const x of ys) {
-        const b = turn(x);
+        const b = x === stem ? 0 : turn(x);
         d += `M${x + b} ${rail}Q${x} ${rail} ${x} ${rail + Math.abs(b)}V${top}`;
       }
       path.push(`<path class="branch" d="${d}"/>`);
@@ -265,12 +343,16 @@ function browse(name, key, id) {
     category = key.split(":")[1];
     render("research");
   } else if (name === "entry") entry(id);
-  else if (["smaller", "larger", "center"].includes(name)) {
+  else if (["smaller", "larger", "center", "fitTree"].includes(name)) {
+    autoScale = false;
     zoom =
       name === "center"
         ? 1
-        : Math.max(0.5, Math.min(1.6, zoom + (name === "larger" ? 0.1 : -0.1)));
-    drawMap();
+        : Math.max(
+            0.15,
+            Math.min(1.8, zoom + (name === "larger" ? 0.1 : -0.1)),
+          );
+    drawMap(name === "fitTree");
   } else if (name === "filter") {
     photoFilter = key.split(":")[1];
     const q = $("#photoSearch").value;
@@ -305,7 +387,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" || e.key === "ArrowRight")
     browse(e.key === "ArrowLeft" ? "prev" : "next");
 });
-window.addEventListener("resize", drawMap);
+window.addEventListener("resize", () => drawMap());
 function anchorPerson() {
   const weight = new Map();
   for (const { a, b } of db.links)

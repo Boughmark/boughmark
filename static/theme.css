@@ -327,71 +327,6 @@ dialog::backdrop {
 #account:hover .avatar {
   box-shadow: 0 0 0 3px #73bda0;
 }
-#settings {
-  position: absolute;
-  top: calc(100% + 13px);
-  right: 0;
-  z-index: 20;
-  width: min(278px, 91vw);
-  padding: 19px;
-  border-radius: 17px;
-  border: 1px solid #becfc4;
-  background: #fffefa;
-  box-shadow: 0 16px 48px #071e1936;
-}
-#settings strong,
-#settings small {
-  display: block;
-  overflow-wrap: anywhere;
-  margin: 3px 4px 8px;
-}
-#settings strong {
-  font: 22px Georgia;
-}
-#settings fieldset {
-  margin: 19px 0 12px;
-  padding: 4px;
-  border: 0;
-  border-radius: 11px;
-  background: #759c8b23;
-}
-#settings legend {
-  float: left;
-  width: 100%;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 6px 6px 10px;
-}
-#settings button {
-  padding: 10px;
-  border-radius: 8px;
-  font-size: 15px;
-}
-#settings > button {
-  display: block;
-  width: 100%;
-}
-#settings fieldset button {
-  width: 49%;
-  text-align: center;
-}
-#settings button:hover {
-  background: #75ae9630;
-}
-#settings button[aria-pressed="true"] {
-  background: #205642;
-  color: white;
-  font-weight: 600;
-}
-:root:not([data-theme="light"]) #settings {
-  background: #21342f;
-  border-color: #587568;
-  box-shadow: 0 18px 55px #0007;
-}
-:root:not([data-theme="light"]) #settings button[aria-pressed="true"] {
-  background: #92dfbe;
-  color: #122b22;
-}
 #login {
   max-width: 415px;
 }
@@ -413,19 +348,6 @@ dialog::backdrop {
   stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-#passwordOption {
-  margin: 17px 0 24px;
-  border-bottom: 1px solid #82988c55;
-  padding-bottom: 14px;
-}
-#passwordOption summary {
-  cursor: pointer;
-  padding: 9px 0;
-  font-weight: 600;
-}
-#passwordOption form {
-  margin-top: 14px;
 }
 @media (max-width: 850px) {
   .welcome:has(#login) .cover {

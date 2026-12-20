@@ -2,9 +2,9 @@
 
 # Boughmark
 
-Self-hosted genealogy for families who want to keep their records and photographs together. Explore five generations, follow citations, and exchange research edits with Gramps Desktop.
+Self-hosted genealogy for families who want to keep their records and photographs together. Explore up to nine generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.2.2-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.2.2-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.3.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.3.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
 ## Try it locally
 
@@ -30,7 +30,7 @@ Open [Boughmark](http://localhost:8741) in a current Chromium browser on this ma
 | Editor | All people, primary birth evidence and photos including original images, person edits, adding relatives, uploads and tagging. Grant only to trusted relatives. |
 | Viewer | Selected people with names, dates and birthplace, links between selected people and explicitly shared previews. No sources, original downloads or writes. |
 
-**Security.** When a passkey is registered, choose **Sign in with a passkey** or expand **Use password and authenticator**. Ordinary sign-in opens the tree. Open the top-right avatar for theme, Security and sign-out. A setup badge counts password, authenticator, recovery codes and a passkey. Review the number of unused recovery codes here. Only the original generation screen shows the codes. Replacing them invalidates the previous set. You can name, add or remove individual passkeys within five minutes of sign-in. Removing a key revokes its use here. Manage its saved copy separately on your device. Older keys display as previously registered because their creation dates were never recorded.
+**Security.** When a passkey is registered, choose **Sign in with a passkey** or use the visible **Password & 2FA** form. Ordinary sign-in opens the tree. Open the top-right avatar for theme, Security and sign-out. A setup badge counts password, authenticator, recovery codes and a passkey. Review the number of unused recovery codes here. Only the original generation screen shows the codes. Replacing them invalidates the previous set. You can name, add or remove individual passkeys within five minutes of sign-in. Removing a key revokes its use here. Manage its saved copy separately on your device. Older keys display as previously registered because their creation dates were never recorded.
 
 **Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
 
@@ -67,7 +67,7 @@ This preview uses FastAPI, SQLite and a browser client. Keep your existing genea
 
 ## Exploring family history
 
-The family tree shows up to five generations centered on a person. Search the directory, select a relative to follow their branch, or open the highlighted card for details. Scroll or drag the canvas to explore, then use Center to return. Gold lines indicate partnerships. In Photos, filter by tagging status and search by title or person. Use the arrow keys to browse a selection, zoom in for details and use Fit to see the whole image.
+The full-width family tree shows up to three, five, seven or nine generations around a person, including siblings, their households and partners. Choose **Fit tree** to see the selected branch at once. Large trees can become hard to read at this scale. Press **/** to search, then **Escape** to dismiss the results. Search by name, select a relative to follow their branch, or open the highlighted card for details. Scroll or drag the canvas to explore, then use Center to return. Gold lines indicate partnerships. In Photos, filter by tagging status and search by title or person. Use the arrow keys to browse a selection, zoom in for details and use Fit to see the whole image.
 
 **Research** is a private workspace for the owner. Open a record, choose **Edit record** and save. **History** shows prior field values. Stale saves are rejected. Copy any unsaved text before reloading. Search each category, open an entry and follow links between people, photos, events, citations, sources and notes. Research edits are independent of primary profile fields and GEDCOM exports. Regular GEDCOM imports project common events, notes and source references. Coverage varies by dialect.
 

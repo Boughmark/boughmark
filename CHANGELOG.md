@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.3.0-alpha
+
+- Explore a full-window family tree with compact portraits, life years, partner branches, siblings and their descendants. Select up to three, five, seven or nine generations.
+- Search from the toolbar or press `/`. Results appear on demand. Use **Fit tree** for an overview or **Center** to return to the selected person.
+- Choose either sign-in method without expanding a section. Passkey and password with two-factor authentication appear side by side on desktop and stack on phones.
+- Open the avatar for account status, appearance, security and sign-out controls.
+
+Verify a [backup](RECOVERY.md), rebuild with `docker compose up -d --build --wait` and sign in again. No database migration or passkey re-enrollment is required.
+
 ## v0.2.2-alpha
 
 - Sign in with a passkey as the primary action on archives with registered keys. Select the button to open the browser prompt. Password and authenticator sign-in remains available and opens automatically after cancellation.
