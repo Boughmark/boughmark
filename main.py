@@ -74,6 +74,18 @@ with archive() as db:
     CREATE TABLE IF NOT EXISTS media_map(batch INTEGER,path TEXT,photo INTEGER,primary key(batch,path));
     CREATE TABLE IF NOT EXISTS owner(id INTEGER PRIMARY KEY CHECK(id=1), password TEXT, seed TEXT, last INTEGER, handle BLOB);
     CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, pub BLOB, counter INTEGER);
+    CREATE TABLE IF NOT EXISTS passkey_info(
+      ref INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT UNIQUE NOT NULL,
+      label TEXT, created INTEGER, used INTEGER
+    );
+    CREATE TRIGGER IF NOT EXISTS register_key AFTER INSERT ON devices BEGIN
+      INSERT INTO passkey_info(device,created) VALUES(new.id,unixepoch());
+    END;
+    CREATE TRIGGER IF NOT EXISTS forget_key AFTER DELETE ON devices BEGIN
+      DELETE FROM passkey_info WHERE device=old.id;
+    END;
+    INSERT INTO passkey_info(device) SELECT id FROM devices
+      WHERE NOT EXISTS (SELECT 1 FROM passkey_info WHERE device=devices.id);
     CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY,name TEXT,birth TEXT,place TEXT,death TEXT,source TEXT);
     CREATE TABLE IF NOT EXISTS links(a INTEGER,b INTEGER,kind TEXT,PRIMARY KEY(a,b,kind));
     CREATE TABLE IF NOT EXISTS imports(id INTEGER PRIMARY KEY,raw BLOB UNIQUE,mapping TEXT);
@@ -313,6 +325,20 @@ async def status(request: Request):
             "signed": bool(user),
             "name": user["name"] if user else None,
             "role": user["role"] if user else None,
+            "remaining": db.execute(
+                "select count(*) from recovery where uid=?", (uid,)
+            ).fetchone()[0]
+            if user
+            else None,
+            "passkeys": [
+                dict(r)
+                for r in db.execute(
+                    "select ref,label,created,used from passkey_info join devices on device=devices.id where uid=? order by ref desc",
+                    (uid,),
+                )
+            ]
+            if user
+            else [],
             "keys": db.execute(
                 "select count(*) from devices where uid=?", (uid,)
             ).fetchone()[0]
@@ -326,6 +352,30 @@ async def security(action: str, request: Request, response: Response):
     body = await request.json()
     require(isinstance(body, dict))
     uid = current_user(request)
+    if action in ("rename-key", "remove-key"):
+        auth(request, recent=True)
+        ref = body.get("ref")
+        require(type(ref) is int and 0 < ref < 2**63, "Choose a passkey.")
+        with archive() as db:
+            key = db.execute(
+                "select device from passkey_info join devices on device=devices.id where uid=? and ref=?",
+                (uid, ref),
+            ).fetchone()
+            require(key, "Passkey no longer available.", 404)
+            if action == "remove-key":
+                db.execute(
+                    "delete from devices where uid=? and id=?", (uid, key["device"])
+                )
+            else:
+                label = body.get("label")
+                require(
+                    isinstance(label, str) and 0 < len(label.strip()) <= 48,
+                    "Choose a name up to 48 characters.",
+                )
+                db.execute(
+                    "update passkey_info set label=? where ref=?", (label.strip(), ref)
+                )
+        return {"ok": True}
     if action == "codes":
         auth(request, recent=True)
         codes = [secrets.token_urlsafe(24) for _ in range(6)]
@@ -521,6 +571,9 @@ async def security(action: str, request: Request, response: Response):
             db.execute(
                 "update devices set counter=? where id=?",
                 (result.new_sign_count, key["id"]),
+            )
+            db.execute(
+                "update passkey_info set used=unixepoch() where device=?", (key["id"],)
             )
         except Exception:
             raise HTTPException(400, "Passkey verification failed.") from None

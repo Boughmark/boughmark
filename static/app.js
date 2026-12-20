@@ -100,7 +100,7 @@ async function start() {
   if (state.signed) {
     db = await request("archive");
     evidence = state.role === "owner" ? await request("research") : [];
-    $("#account").hidden = false;
+    progress();
     document.body.dataset.role = state.role;
     render("tree");
     return;
@@ -144,14 +144,57 @@ async function passkey(register) {
       });
   await security(kind + "-finish", credential.toJSON());
   if (register) {
-    state = await request("status");
-    account();
-    notice("Passkey registered.");
+    await refreshSecurity(
+      "Passkey added successfully. You can now use it to sign in.",
+    );
   } else await start();
 }
-function account() {
+function progress() {
+  const button = $("#account"),
+    steps = 2 + Number(state.keys > 0) + Number(state.remaining > 0);
+  button.hidden = false;
+  button.setAttribute("aria-label", "Security");
+  button.innerHTML =
+    "Security" +
+    (steps < 4
+      ? ` <span class="steps" title="Finish account setup">Setup ${steps}/4</span>`
+      : "");
+}
+async function refreshSecurity(message = "") {
+  state = await request("status");
+  if (!state.signed) return location.reload();
+  progress();
+  account(message);
+}
+const keyName = (k) => k.label || "Passkey " + k.ref;
+const keyDate = (t) =>
+  new Date(t * 1000).toLocaleDateString(undefined, { dateStyle: "medium" });
+function account(message = "") {
+  const keys = state.passkeys
+    .map(
+      (k) =>
+        `<div class="keyItem"><strong>${esc(keyName(k))}</strong><p>${k.created ? "Added " + keyDate(k.created) : "Previously registered"} · ${k.used ? "Last used " + keyDate(k.used) : "No use recorded"}</p><div class="flow">${btn("renameKey:" + k.ref, "Rename")}${btn("removeKey:" + k.ref, "Remove", "danger")}</div></div>`,
+    )
+    .join("");
+  modal(`<div class="securityPanel"><h2>Security</h2><p>${esc(state.name)} · Password and authenticator enabled</p>
+ ${message ? `<div class="success" role="status">✓ ${esc(message)}</div>` : ""}
+ <section><h3>${state.keys} registered passkey${state.keys === 1 ? "" : "s"}</h3>
+ ${keys || "<p>Use your device or password manager to sign in.</p>"}
+ ${btn("enroll", state.keys ? "Add another passkey" : "Add passkey", "action")}</section>
+ <section><h3>Recovery codes</h3><p>${state.remaining ? state.remaining + " unused codes available" : "Save a backup way to recover your account."}</p>
+ ${state.remaining ? btn("reviewCodes", "Review recovery codes") : btn("codes", "Generate recovery codes")}</section>
+ <p>To change passkeys or generate codes, sign in within the last five minutes.</p>
+ <div class="flow">${state.role === "owner" ? btn("family", "Family access") : ""}${btn("logout", "Sign out")}</div></div>`);
+}
+function reviewCodes() {
   modal(
-    `<small>${esc(state.name)} · ${state.role}</small><h2>Security</h2><div class="flow">${state.role === "owner" ? btn("family", "Family access", "action") : ""}${btn("codes", "Generate recovery codes")}</div><p>Password and authenticator verification are enabled. You can also use a passkey verified by your device.</p><h3>${state.keys} registered passkey${state.keys === 1 ? "" : "s"}</h3><div class="flow">${btn("enroll", "Add passkey", "action")}${btn("logout", "Sign out")}</div><p>Adding a passkey requires a sign-in within the last five minutes. Sessions end after eight hours or on server restart.</p>`,
+    `<h2>Recovery codes</h2><h3>${state.remaining} unused codes available</h3><p>For your protection, codes are shown only when generated. Check your saved copy. If you lost it, replace the entire set and save the new codes privately.</p><div class="flow">${btn("securityPanel", "Back to Security", "action")}${btn("codes", "Replace recovery codes", "danger")}</div>`,
+  );
+}
+function renameKey(ref) {
+  const key = state.passkeys.find((k) => k.ref === ref);
+  modal(
+    `<h2>Rename passkey</h2><form id="keyLabel" data-ref="${ref}"><label>Passkey name<input name="label" required maxlength="48" value="${esc(keyName(key))}"></label><button class="action">Save name</button>${btn("account", "Cancel")}</form>`,
   );
 }
 const person = (id) => db.people.find((p) => p.id === id);
@@ -401,7 +444,27 @@ async function action(key) {
   if (name === "approved") return setup(true);
   if (name === "setup") return setup();
   if (name === "unlock" || name === "enroll") return passkey(name === "enroll");
-  if (name === "account") return account();
+  if (name === "account") return refreshSecurity();
+  if (name === "securityPanel") return account();
+  if (name === "reviewCodes") return reviewCodes();
+  if (name === "renameKey") return renameKey(id);
+  if (name === "removeKey") {
+    const key = state.passkeys.find((k) => k.ref === id);
+    if (
+      !confirm(
+        "Remove " +
+          keyName(key) +
+          " from Boughmark? " +
+          (state.keys === 1
+            ? "This is your last passkey. Keep your password and authenticator ready. "
+            : "") +
+          "This does not delete the copy in your password manager.",
+      )
+    )
+      return;
+    await security("remove-key", { ref: id });
+    return refreshSecurity("Passkey removed.");
+  }
   if (name === "logout") {
     await security("logout");
     location.reload();
@@ -459,7 +522,15 @@ document.addEventListener("submit", (e) => {
     if (form.id === "comparisonInvite") return createComparison(values.label);
     if (form.id === "revision") return saveRevision(form, values);
     if (["ticket", "invite"].includes(form.id)) return extraForm(form, values);
+    if (form.id === "keyLabel") {
+      await security("rename-key", {
+        ref: Number(form.dataset.ref),
+        label: values.label,
+      });
+      return refreshSecurity("Passkey renamed.");
+    }
     if (form.id === "credentials") {
+      const onboarding = state.setup || Boolean(enrollment);
       try {
         await security(
           enrollment ? enrollment + "-finish" : state.setup ? "setup" : "login",
@@ -472,7 +543,7 @@ document.addEventListener("submit", (e) => {
       }
       await start();
       enrollment = "";
-      if (!state.keys) account();
+      if (onboarding) account();
     }
     if (form.id === "edit") {
       const result = await request(
@@ -554,10 +625,18 @@ async function extraAction(name, key, id, pid) {
   if (name === "cancel") return location.reload();
   if (name === "family") return family();
   if (name === "codes") {
-    if (!confirm("Replace all saved recovery codes?")) return;
+    if (
+      state.remaining &&
+      !confirm(
+        "Replace all recovery codes? Your current codes will stop working immediately.",
+      )
+    )
+      return;
     const { codes } = await security("codes");
+    state.remaining = codes.length;
+    progress();
     return modal(
-      `<h2>Recovery codes</h2><p>Save these privately now. Any one code can reset this account. Recovery invalidates the entire set.</p><div class="codes">${codes.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${btn("account", "I saved my codes", "action")}`,
+      `<h2>Recovery codes</h2><p>Save these privately now. Any one code can reset this account. Recovery invalidates the entire set.</p><div class="codes">${codes.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${btn("securityPanel", "I saved my codes", "action")}`,
     );
   }
   if (name === "revoke") {

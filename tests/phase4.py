@@ -183,6 +183,8 @@ def trial(browser):
     v("person", {"name": "Private"}, 403)
     v("family/list", {}, 403)
     v("connections/list", {}, 403)
+    v("security/remove-key", {"ref": 1}, 404)
+    v("security/rename-key", {"ref": 1, "label": "Test"}, 404)
     v("connections/invite", {"label": "Guest"}, 403)
     a("family/share", dict(kind="people", item=1, on=True))
     a("family/share", dict(kind="photos", item=1, on=True))

@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.2.1-alpha
+
+- Open directly on the tree after ordinary sign-in. Incomplete accounts see a small setup reminder beside Security.
+- Review remaining recovery codes without replacing them. Saving new codes returns to Security.
+- See confirmation after passkey registration, review usage, name a passkey and remove individual keys. Existing passkeys continue working.
+- Improve dialog contrast in dark mode.
+
+Verify a [backup](RECOVERY.md), then rebuild both services with `docker compose up -d --build --wait`. Sign in again after restart.
+
 ## v0.2.0-alpha
 
 - Sign in directly to the family tree. Dark mode is the default. Use the sun or moon to remember a different appearance on this browser.
