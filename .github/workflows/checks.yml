@@ -1,0 +1,17 @@
+name: Archive checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  records:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: node --check static/app.js && node --check static/collection.js
+      - run: docker build -t boughmark-check .
+      - name: Test synthetic records and synchronization offline
+        run: docker run --rm --network none -v "$PWD/tests:/tests:ro" -e PYTHONPATH=/app boughmark-check python -m unittest discover -s /tests -p '*records.py'

@@ -4,7 +4,6 @@ __pycache__/
 data/
 *.db*
 *.ged
-!tests/orchard.ged
 .ruff_cache/
 .pytest_cache/
 *.sqlite*
@@ -13,3 +12,12 @@ data/
 *.zip
 backups/
 /snapshots/
+
+# Keep real archives, local configuration and recovery material out of Git.
+*.gramps
+*.gpkg
+*.tgz
+*.pem
+*.key
+.DS_Store
+!tests/orchard.ged

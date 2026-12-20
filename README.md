@@ -1,8 +1,20 @@
 # Boughmark
 
-Local family archive · Phase 8 preview · 20 December 2026
+Self-hosted genealogy for families who want to keep their records and photographs together. Explore five generations, follow citations, and exchange research edits with Gramps Desktop.
 
-Run `docker compose up -d --build --wait` and open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
+**Preview** · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+
+## Try it locally
+
+Use a trusted computer with Git and Docker Compose v2.
+
+```sh
+git clone https://github.com/Boughmark/boughmark.git
+cd boughmark
+docker compose up -d --build --wait
+```
+
+Open [Boughmark](http://localhost:8741) in a current Chromium browser on this machine. The first local user to complete setup becomes the owner. Enroll promptly on a trusted host. The generated cover is independent of family data.
 
 ## Accounts and family sharing
 
@@ -38,7 +50,7 @@ Limits per transfer include 8 MB GEDCOM, 128 MB compressed and expanded bundle, 
 
 [Backup and recovery runbook](RECOVERY.md) · [Test evidence and reproduction](TESTING.md)
 
-This private preview uses FastAPI, SQLite and a browser client. Keep your existing genealogy master until your own migration has been checked. Choose a distribution license and review assets and dependencies before public release.
+This preview uses FastAPI, SQLite and a browser client. Keep your existing genealogy master until your own migration has been checked.
 
 ## Exploring family history
 
