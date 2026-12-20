@@ -92,10 +92,20 @@ function branchMap(p) {
   const parents = unique(Parents),
     partners = unique(Partners),
     children = unique(Children);
+  const rank = (x) =>
+    partners.findIndex((y) =>
+      relatives(x.id).Parents.some((n) => n.id === y.id),
+    );
+  children.sort((a, b) => rank(a) - rank(b));
   const groups = [
     ["Grandparents", unique(parents.flatMap((x) => relatives(x.id).Parents))],
     ["Parents", parents],
-    ["Family", [p, ...partners]],
+    [
+      "Family",
+      partners.length > 1
+        ? [partners[0], p, ...partners.slice(1)]
+        : [p, ...partners],
+    ],
     ["Children", children],
     [
       "Grandchildren",
@@ -123,20 +133,67 @@ function drawMap() {
     [...chart.querySelectorAll(".node")].map((n) => [+n.dataset.id, n]),
   );
   const path = [];
+  const center = (n) => n.offsetLeft + n.offsetWidth / 2;
+  const rows = [...chart.querySelectorAll(".generation")];
+  const pairs = new Set();
   for (const { a, b, kind } of db.links) {
+    if (kind !== "partner") continue;
     const x = nodes.get(a),
       y = nodes.get(b);
-    if (!x || !y) continue;
-    let l = x.offsetLeft + x.offsetWidth / 2,
-      r = y.offsetLeft + y.offsetWidth / 2,
-      t = x.offsetTop + x.offsetHeight,
-      u = y.offsetTop;
-    if (kind === "partner") {
-      if (x.offsetTop !== u) continue;
-      path.push(`<path class="union" d="M${l} ${t - 4}v17H${r}V${t - 4}"/>`);
-    } else if (u > t) {
-      const m = t + (u - t) * 0.55;
-      path.push(`<path d="M${l} ${t}C${l} ${m} ${r} ${m} ${r} ${u}"/>`);
+    if (!x || !y || x.parentElement !== y.parentElement) continue;
+    const [l, r] = center(x) < center(y) ? [x, y] : [y, x];
+    if (l.nextElementSibling !== r) continue;
+    pairs.add([l.dataset.id, r.dataset.id].join(","));
+    path.push(
+      `<path class="union" d="M${l.offsetLeft + l.offsetWidth} ${l.offsetTop + l.offsetHeight / 2}H${r.offsetLeft}"/>`,
+    );
+  }
+  for (let i = 1; i < rows.length; i++) {
+    const families = new Map();
+    for (const child of rows[i].children) {
+      const parents = relatives(+child.dataset.id)
+        .Parents.map((p) => nodes.get(p.id))
+        .filter((n) => n?.parentElement === rows[i - 1])
+        .sort((a, b) => center(a) - center(b));
+      if (!parents.length) continue;
+      const key = parents.map((n) => n.dataset.id).join(",");
+      if (!families.has(key)) families.set(key, { parents, children: [] });
+      families.get(key).children.push(child);
+    }
+    let lane = 0;
+    for (const [key, { parents, children }] of families) {
+      const p = parents[0],
+        bottom = p.offsetTop + p.offsetHeight,
+        top = children[0].offsetTop;
+      const rail =
+        bottom +
+        (top - bottom) * (0.38 + (0.36 * ++lane) / (families.size + 1));
+      const xs = parents.map(center),
+        ys = children.map(center);
+      const stem = (xs[0] + xs.at(-1)) / 2;
+      const union = pairs.has(key);
+      const join = bottom + 12;
+      let d = "";
+      if (!union && xs.length > 1) {
+        for (const x of xs) d += `M${x} ${bottom}V${join}`;
+        d += `M${xs[0]} ${join}H${xs.at(-1)}`;
+      }
+      const from = union
+        ? p.offsetTop + p.offsetHeight / 2
+        : xs.length > 1
+          ? join
+          : bottom;
+      const left = Math.min(stem, ys[0]),
+        right = Math.max(stem, ys.at(-1));
+      const radius = Math.min(9, (right - left) / 2, (rail - from) / 2);
+      const turn = (x) => (x === left ? radius : x === right ? -radius : 0);
+      const a = turn(stem);
+      d += `M${stem} ${from}V${rail - Math.abs(a)}Q${stem} ${rail} ${stem + a} ${rail}M${left + radius} ${rail}H${right - radius}`;
+      for (const x of ys) {
+        const b = turn(x);
+        d += `M${x + b} ${rail}Q${x} ${rail} ${x} ${rail + Math.abs(b)}V${top}`;
+      }
+      path.push(`<path class="branch" d="${d}"/>`);
     }
   }
   svg.innerHTML = path.join("");

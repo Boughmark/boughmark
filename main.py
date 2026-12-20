@@ -30,6 +30,7 @@ from webauthn.helpers.structs import (
 )
 
 import approval
+import connections
 from exchange import export, ingest
 import research
 import revisions
@@ -88,6 +89,7 @@ with archive() as db:
     db.execute("delete from owner")
     db.execute(research.SCHEMA)
     db.executescript(revisions.SCHEMA)
+    db.executescript(connections.SCHEMA)
     db.execute("pragma user_version=4")
 
 
@@ -177,7 +179,11 @@ def qr(res, kind, name, payload):
     qrcode.make(pyotp.TOTP(seed).provisioning_uri(name, issuer_name="Boughmark")).save(
         image, format="PNG"
     )
-    return {"qr": base64.b64encode(image.getvalue()).decode(), "name": name}
+    return {
+        "manualKey": seed,
+        "qr": base64.b64encode(image.getvalue()).decode(),
+        "name": name,
+    }
 
 
 @app.post("/api/family/{action}")
@@ -425,6 +431,7 @@ async def security(action: str, request: Request, response: Response):
                     invalidate(uid)
                     if uid == 1:
                         db.execute("delete from invites")
+                        db.execute("delete from comparisons where snapshot is null")
             else:
                 name = body.get("name") or "Owner"
                 require(isinstance(name, str))
@@ -770,3 +777,83 @@ async def save_person(request: Request):
                     (a, b, "partner" if role == "partner" else "parent"),
                 )
     return {"id": item}
+
+
+@app.post("/api/connections/{action}")
+async def compare(action: str, request: Request):
+    if action != "submit":
+        auth(request, ("owner",), recent=action == "invite")
+    body = await request.json()
+    require(isinstance(body, dict), "Invalid request.")
+    family = body.get("family", 0)
+    require(type(family) is int and 0 <= family < 2**63, "Invalid family.")
+    with archive() as db:
+        now = int(time.time())
+        if action == "submit":
+            token = digest(body.get("token"))
+            require(body.get("consent") is True, "Consent required.")
+            require(
+                db.execute(
+                    "select 1 from comparisons where digest=? and expires>?",
+                    (token, now),
+                ).fetchone(),
+                "Invitation used, expired or revoked.",
+                410,
+            )
+            snapshot = connections.validate(body.get("tree"))
+            db.execute(
+                "update comparisons set digest=null,snapshot=? where digest=?",
+                (snapshot, token),
+            )
+            return {"ok": True}
+        if action == "invite":
+            label = body.get("label")
+            require(
+                isinstance(label, str) and 0 < len(label.strip()) <= 60,
+                "Enter a family name.",
+            )
+            token = secrets.token_urlsafe(32)
+            db.execute(
+                "insert into comparisons(label,digest,expires) values(?,?,?)",
+                (label.strip(), digest(token), now + 604800),
+            )
+            return {"token": token}
+        if action == "remove":
+            require(family > 0, "Choose a family.")
+            db.execute("delete from comparisons where id=?", (family,))
+            db.execute("delete from decisions where family=?", (family,))
+            return {"ok": True}
+        row = db.execute(
+            "select snapshot from comparisons where id=?", (family,)
+        ).fetchone()
+        require(not family or row, "Comparison no longer available.", 404)
+        matches = (
+            connections.suggestions(db, family, row[0] if row else None)
+            if not family or row[0]
+            else []
+        )
+        if action == "review":
+            pair = (body.get("local"), body.get("other"))
+            status = body.get("status")
+            require(
+                status in ("confirmed", "dismissed", "pending")
+                and all(type(v) is int for v in pair)
+                and any((m["local"], m["other"]) == pair for m in matches),
+                "Refresh the comparison.",
+            )
+            db.execute(
+                "insert or replace into decisions values(?,?,?,?)",
+                (family, *pair, status),
+            )
+            return {"ok": True}
+        require(action == "list", "Unknown action.")
+        return {
+            "families": [
+                dict(r)
+                for r in db.execute(
+                    "select id,label,case when snapshot is not null then 'Received' when expires<=? then 'Expired' else 'Waiting' end as state from comparisons order by id desc",
+                    (now,),
+                )
+            ],
+            "matches": matches,
+        }

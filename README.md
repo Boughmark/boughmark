@@ -4,7 +4,7 @@
 
 Self-hosted genealogy for families who want to keep their records and photographs together. Explore five generations, follow citations, and exchange research edits with Gramps Desktop.
 
-**[v0.1.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.1.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
+**[v0.2.0-alpha](https://github.com/Boughmark/boughmark/releases/tag/v0.2.0-alpha)** · [Website](https://boughmark.github.io/docs/) · [Field guide](https://github.com/Boughmark/docs) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [AGPL-3.0-only](LICENSE) · [Notices](NOTICE.md)
 
 ## Try it locally
 
@@ -20,7 +20,7 @@ Open [Boughmark](http://localhost:8741) in a current Chromium browser on this ma
 
 ## Accounts and family sharing
 
-1. Create your archive with a unique password of at least 14 characters and an authenticator app. Use a fresh code on every password sign-in. Under **Security**, add a passkey with device verification and generate recovery codes. Store the codes privately outside this device. They appear once.
+1. Choose **Create my family tree** and set up your account with a unique password of at least 14 characters and an authenticator app. Use a fresh code on every password sign-in. Under **Security**, add a passkey with device verification and generate recovery codes. Store the codes privately outside this device. They appear once.
 2. Open **Security → Family access**. Choose a username and role. Deliver the single-use invitation code privately. The recipient selects **Join the family** at sign-in within 24 hours, then sets a password and scans their own authenticator QR. Reissuing an invitation for the same name replaces the previous one.
 3. Open a person or photo and choose **Share with viewers**. All viewers share one selection. Sharing a photo exposes the whole preview and title, including anyone visible in it. Review each picture for private details. Viewer access can be removed at the item level. Revoking a family member removes their account and ends their sessions. Copies already seen or saved cannot be recalled.
 
@@ -33,6 +33,15 @@ Open [Boughmark](http://localhost:8741) in a current Chromium browser on this ma
 **Recovery.** Choose **Recover account**, enter one unused code and set a new password and authenticator. Completion invalidates all prior recovery codes, registered passkeys and sessions for that account. Owner recovery also cancels pending invitations. Enroll new passkeys and generate fresh codes. Treat a code as full control of the account. There is no email reset. Each set contains six codes. Sign in again before sensitive actions if more than five minutes have passed.
 
 The app binds to loopback. Family members can use separate browser sessions on the same host. For private remote access use the [HTTPS deployment guide](GATEWAY.md). Do not expose the development port. One worker manages sessions and throttling. Sessions expire after eight hours or on restart. The server verifies request origins and user-verified WebAuthn assertions. Protect host and Docker access.
+
+## Compare families privately
+
+Owners can open **Connections → My tree** for possible duplicates and co-parents who have a child in common without a partner link. Names are compared without case or accents. Conflicting known birth years exclude duplicate candidates. Shared relatives help rank matches. Namesakes can be different people and spelling variants may be missed. Review up to 500 suggestions per comparison. Confirm, dismiss or undo a decision without changing the source records.
+
+Within five minutes of signing in, use **Invite another family** to create a one-use link. Send it privately to someone who can already reach your server. It expires after seven days. The link allows one submission and grants no account or browsing access. Revoke unused links in Connections.
+
+The invited family chooses a UTF-8 plain GEDCOM file up to 16 MB. Prepare a consented subset first. The browser previews names, birth years and relationships from named individuals and family records, up to 5,000 people and 15,000 links. The owner receives only those details after consent. Photos, notes and the original file stay on the guest device. Reopen Connections and select the received family to review matches and related people. This is a one-time comparison. The owner can remove it and its decisions. Older copies may remain in backups.
+
 
 ## GEDCOM and photographs
 

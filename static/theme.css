@@ -1,0 +1,230 @@
+#theme {
+  font: 22px Georgia;
+  min-width: 32px;
+  padding: 4px;
+}
+nav {
+  gap: clamp(10px, 1.8vw, 30px);
+  overflow: auto;
+}
+nav button {
+  white-space: nowrap;
+  flex: none;
+}
+header {
+  padding-inline: 3%;
+}
+#manual code,
+.match,
+#preview {
+  overflow-wrap: anywhere;
+}
+#manual,
+.match details,
+#preview details {
+  margin: 14px 0;
+}
+#inviteURL {
+  margin-block: 16px;
+}
+#consent {
+  width: auto;
+}
+#sendTree {
+  margin-top: 16px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.summary-list {
+  max-height: 230px;
+  overflow: auto;
+  line-height: 1.75;
+}
+.match {
+  border: 1px solid #b1bdae;
+  border-radius: 16px;
+  padding: 20px;
+  margin-block: 16px;
+}
+.match h3 button {
+  font: inherit;
+}
+.chart svg,
+.chart .union {
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.chart .union {
+  stroke: #aa874f;
+}
+.chart {
+  gap: 64px;
+}
+.node {
+  width: 205px;
+  border-radius: 11px;
+  padding: 9px 11px;
+}
+.node .person b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  font-size: 16px;
+}
+.node .face {
+  width: 36px;
+  height: 36px;
+}
+.generation {
+  gap: 26px;
+}
+@media (min-width: 1050px) {
+  main:has(.workbench) {
+    max-width: 1800px;
+    padding-inline: 3%;
+    margin-top: 26px;
+  }
+  .workbench .pan {
+    min-height: clamp(490px, 62vh, 900px);
+  }
+}
+@media (max-width: 1020px) {
+  header {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 10px;
+    gap: 6px;
+  }
+  nav {
+    width: 100%;
+    order: 4;
+    justify-content: space-between;
+  }
+  nav button {
+    line-height: 44px;
+  }
+  .logo {
+    font-size: 21px;
+    gap: 5px;
+  }
+  .logo img {
+    width: 29px;
+  }
+  #theme {
+    margin-left: auto;
+  }
+}
+@media screen {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    & body {
+      background: inherit;
+      color: inherit;
+    }
+    background: #101917;
+    color: #eef3ed;
+    --edge: #344943;
+    --surface: #192622;
+    --accent: #92dfbe;
+    &
+      :is(
+        header,
+        .workbench,
+        #results,
+        .node,
+        dialog,
+        .entry,
+        .match,
+        .panel,
+        .tree .person
+      ) {
+      background: var(--surface);
+      border-color: var(--edge);
+      color: inherit;
+    }
+    & :is(p, .muted, .map footer, .entry span, .person .muted, footer) {
+      color: #b0c4bb;
+    }
+    & :is(small, .tag, .entry small, .node small) {
+      color: #e2bf8e;
+    }
+    & :is(input, textarea, select, form input, input[type="file"], .codes) {
+      background: #101b18;
+      color: #edf6f1;
+      border-color: #476057;
+    }
+    &
+      :is(
+        .face,
+        .toolbar button,
+        .controls button,
+        #list .person:hover,
+        .person:hover,
+        .link:hover,
+        code,
+        summary:hover
+      ) {
+      background: #2c423a;
+      color: #d9f6e8;
+    }
+    & :is(.link, button:hover, nav .on) {
+      color: var(--accent);
+    }
+    & nav .on {
+      border-color: var(--accent);
+    }
+    & :is(.action, .action:hover, #toast) {
+      background: var(--accent);
+      color: #102b22;
+    }
+    & .action:hover {
+      background: #b4efd6;
+    }
+    & .pan {
+      background:
+        radial-gradient(#405b504d 0.8px, transparent 1px) 0 0/19px 19px,
+        #111d1a;
+    }
+    & .chart svg {
+      stroke: #77998e;
+    }
+    & .chart .union {
+      stroke: #dbb97f;
+    }
+    & .node {
+      background: #1e302b;
+      border-color: #426054;
+      box-shadow: 0 4px 12px #0002;
+    }
+    & .node.focus {
+      background: #1e473a;
+      border-color: var(--accent);
+      box-shadow:
+        0 0 0 2px #8cd9b624,
+        0 6px 16px #0003;
+    }
+    &
+      :is(
+        .workbench aside,
+        .toolbar,
+        .person,
+        .map footer,
+        .entry,
+        hr,
+        .row,
+        section,
+        details
+      ) {
+      border-color: var(--edge);
+    }
+    & .cover {
+      background-color: #21332d;
+    }
+    & .hero p {
+      color: white;
+    }
+  }
+}

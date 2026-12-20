@@ -32,3 +32,5 @@ Run both browser suites as above. Run the seven record checks in the image with 
 ## Phase 8
 
 Nine record tests cover the original import cases, field validation, stale saves, history, merge, conflicts and refusal of missing records. The Studio browser suite checked owner edits, history, restricted access to reads and writes, authentication, backup and restoration. For a native drill, connect disposable copies of both archives, change a record in each category in Gramps and apply. Verify those fields in Boughmark, edit each in Boughmark, sync and verify the Gramps export. Preview again for zero pending writes. Deliberately diverge a field and verify the bridge reports a conflict. Never use live records for the drill.
+
+The browser suite checks the manual 2FA key against a synthetic QR, the recovery-to-passkey flow, dark and light modes, private comparison consent, review and removal, and a shared connector for ten children at different zoom levels. The family suite covers invite reuse, revocation and viewer denial. Use exclusively fictional records and disposable accounts in these tests.

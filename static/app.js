@@ -53,19 +53,61 @@ const security = (action, args = {}) =>
   request("security/" + action, JSON.stringify(args), {
     "Content-Type": "application/json",
   });
+let setupKey = "";
+function twoFactor(result) {
+  setupKey = result.manualKey;
+  return `<h2>Set up two-factor authentication (2FA)</h2><p>Scan this QR code with your authenticator app. Enter the six-digit code it generates below.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="2FA authenticator QR code"><div class="flow">${btn("copyKey", "Copy setup key")}</div><details id="manual"><summary>Can’t scan? Enter the key manually</summary><p>Choose a time-based account in your app. Keep this key private.</p><code></code></details>`;
+}
+async function copyValue(value, target) {
+  try {
+    await navigator.clipboard.writeText(value);
+    notice("Copied. Keep it private.");
+  } catch {
+    const el = $(target);
+    if (el.tagName === "INPUT") el.select();
+    else el.open = true;
+    notice("Select and copy the value manually.");
+  }
+}
+document.addEventListener(
+  "toggle",
+  (e) => {
+    if (e.target.id === "manual")
+      e.target.querySelector("code").textContent = e.target.open
+        ? setupKey
+        : "";
+  },
+  true,
+);
+function theme(value) {
+  document.documentElement.dataset.theme = value;
+  $("#theme").textContent = value === "light" ? "☾" : "☀";
+  $("#theme").title = value === "light" ? "Use dark mode" : "Use light mode";
+  try {
+    localStorage.setItem("theme", value);
+  } catch {}
+}
+try {
+  theme(localStorage.getItem("theme") === "light" ? "light" : "dark");
+} catch {
+  theme("dark");
+}
 async function start() {
+  setupKey = "";
+  if (location.hash.startsWith("#compare="))
+    return guestComparison(location.hash.slice(9));
   state = await request("status");
   if (state.signed) {
     db = await request("archive");
     evidence = state.role === "owner" ? await request("research") : [];
     $("#account").hidden = false;
     document.body.dataset.role = state.role;
-    render("home");
+    render("tree");
     return;
   }
   welcome(
     state.setup
-      ? `<small class="tag">Your private archive</small><h1>Every family has a story.</h1><p>Bring your family tree and photographs together on this computer. Set up the owner account with a password and an authenticator app.</p>${btn("setup", "Create my archive →", "action")}`
+      ? `<small class="tag">Your private archive</small><h1>Every family has a story.</h1><p>Bring your family tree and photographs together on this computer. Set up the owner account with a password and an authenticator app.</p>${btn("setup", "Create my family tree →", "action")}`
       : `<small class="tag">Private archive</small><h1>Welcome back</h1><p>Sign in to your family archive.</p>${state.keys ? btn("unlock", "Sign in with a passkey", "action") + "<p>Or use your password and authenticator</p>" : ""}${credentials(false)}<div class="flow">${btn("join", "Join the family")}${btn("recover", "Recover account")}</div>`,
   );
 }
@@ -85,7 +127,7 @@ async function setup(approved = false) {
   }
   const result = await security("begin");
   welcome(
-    `<small class="tag">Owner setup</small><h2>Secure your archive</h2><p>Scan this code in your authenticator app. Keep access to it and add a backup passkey after signing in. After signing in, generate and save recovery codes in Security.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}`,
+    `<small class="tag">Owner setup</small>${twoFactor(result)}${credentials(true)}`,
   );
 }
 async function passkey(register) {
@@ -266,15 +308,19 @@ function render(next, id) {
   dialog.close();
   page = next;
   $("nav").innerHTML = Object.entries({
-    home: "Home",
     tree: "Family tree",
+    home: "Overview",
     photos: "Photos",
     ...(state.role === "owner"
-      ? { research: "Research", import: "Import" }
+      ? { connections: "Connections", research: "Research", import: "Import" }
       : {}),
   })
     .map(([k, v]) => btn(k, v, k === page ? "on" : ""))
     .join("");
+  if (next === "connections") {
+    main.innerHTML = "<p>Finding connections…</p>";
+    return connections();
+  }
   main.innerHTML = { home, tree, photos, research, import: imports }[next](id);
   if ($("#find")) {
     listPeople();
@@ -306,7 +352,37 @@ async function action(key) {
   )
     return extraAction(name, key, id, pid);
   if (name === "close") return dialog.close();
-  if (!state.signed && name === "home") return;
+  if (name === "root") return state?.signed ? render("tree") : undefined;
+  if (name === "theme")
+    return theme(
+      document.documentElement.dataset.theme === "light" ? "dark" : "light",
+    );
+  if (name === "copyKey") return copyValue(setupKey, "#manual");
+  if (name === "copyInvite")
+    return copyValue($("#inviteURL").value, "#inviteURL");
+  if (name === "compareInvite") return inviteComparison();
+  if (name === "compare") return connections(id);
+  if (name === "disconnect") {
+    if (
+      confirm(
+        "Revoke this link and delete any shared comparison and decisions?",
+      )
+    ) {
+      await comparison("remove", { family: id });
+      return connections();
+    }
+    return;
+  }
+  if (name === "decision") {
+    await comparison("review", {
+      family: id,
+      local: pid,
+      other: Number(args[2]),
+      status: args[3],
+    });
+    return connections(id);
+  }
+  if (name === "home" && !state?.signed) return;
   if (name === "export") {
     const [, v, media] = key.split(":");
     const r = await fetch("/api/export?version=" + v + "&photos=" + media);
@@ -336,7 +412,7 @@ async function action(key) {
   if (name === "profile") return profile(id);
   if (name === "photo") return photo(id);
   if (name === "tag") return tag(id, pid);
-  if (!browse(name, key, id)) render(name, id);
+  if (!browse(name, key, id)) return render(name, id);
 }
 async function run(fn) {
   try {
@@ -380,6 +456,7 @@ document.addEventListener("submit", (e) => {
   const form = e.target;
   run(async () => {
     const values = Object.fromEntries(new FormData(form));
+    if (form.id === "comparisonInvite") return createComparison(values.label);
     if (form.id === "revision") return saveRevision(form, values);
     if (["ticket", "invite"].includes(form.id)) return extraForm(form, values);
     if (form.id === "credentials") {
@@ -429,6 +506,9 @@ document.addEventListener("submit", (e) => {
     }
   });
 });
+window.addEventListener("hashchange", () => {
+  if (location.hash.startsWith("#compare=")) location.reload();
+});
 run(start);
 function editor(id, relative) {
   const p = person(id) || {};
@@ -477,7 +557,7 @@ async function extraAction(name, key, id, pid) {
     if (!confirm("Replace all saved recovery codes?")) return;
     const { codes } = await security("codes");
     return modal(
-      `<h2>Recovery codes</h2><p>Save these privately now. Any one code can reset this account. Recovery invalidates the entire set.</p><div class="codes">${codes.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${btn("close", "I saved my codes", "action")}`,
+      `<h2>Recovery codes</h2><p>Save these privately now. Any one code can reset this account. Recovery invalidates the entire set.</p><div class="codes">${codes.map((c) => `<code>${esc(c)}</code>`).join("")}</div>${btn("account", "I saved my codes", "action")}`,
     );
   }
   if (name === "revoke") {
@@ -515,7 +595,7 @@ async function extraForm(form, fields) {
   if (form.id === "ticket") {
     const result = await security(enrollment, { ticket: fields.ticket.trim() });
     welcome(
-      `<small>${enrollment === "join" ? "Invitation" : "Recovery"}</small><h2>${esc(result.name)}</h2><p>Scan the new QR with your authenticator. Choose a new password of at least 14 characters.</p><img class="qr" src="data:image/png;base64,${result.qr}" alt="Authenticator enrollment QR">${credentials(true)}${btn("cancel", "Cancel")}`,
+      `<small>${enrollment === "join" ? "Invitation" : "Recovery"}</small><h2>${esc(result.name)}</h2>${twoFactor(result)}${credentials(true)}${btn("cancel", "Cancel")}`,
     );
   }
 }

@@ -1,5 +1,14 @@
 # Release notes
 
+## v0.2.0-alpha
+
+- Sign in directly to the family tree. Dark mode is the default. Use the sun or moon to remember a different appearance on this browser.
+- Follow a single branch from a couple to their children. Zoom, pan and select relatives to explore.
+- Use **Connections** as the owner to review possible duplicates and co-parents or invite another family to compare a GEDCOM privately. Review decisions never merge records.
+- Choose **Create my family tree** for first setup. Scan the 2FA QR code or copy the setup key into a trusted authenticator. Saving recovery codes takes you back to Security to add a passkey.
+
+Before upgrading, verify a database backup and retain the previous release. Rebuild both services with `docker compose up -d --build --wait`. Existing owners sign in again after restart. See the [installation and comparison guide](README.md) and [recovery instructions](RECOVERY.md).
+
 ## v0.1.0-alpha
 
 First public source preview. Run with Docker Compose on a trusted host and start with the fictional Orchard fixture. This release has no hosted family database.

@@ -78,7 +78,7 @@ def test(browser):
         ).status
         == 403
     )
-    click("Create my archive →")
+    click("Create my family tree →")
     if os.getenv("REQUIRE_OWNER_APPROVAL") == "1":
         click("Continue after approval")
         see("Approve this browser on the server first")
@@ -100,6 +100,15 @@ def test(browser):
         Image.open(io.BytesIO(base64.b64decode(qr.split(",")[1])))
     )
     totp = pyotp.TOTP(parse_qs(urlparse(result.text).query)["secret"][0])
+    p.locator("#manual summary").click()
+    p.wait_for_function("document.querySelector('#manual code').textContent.length > 0")
+    assert p.locator("#manual code").text_content() == totp.secret
+    assert (
+        p.evaluate("getComputedStyle(document.documentElement).colorScheme") == "dark"
+    )
+    click("Toggle color theme")
+    assert p.evaluate("document.documentElement.dataset.theme") == "light"
+    click("Toggle color theme")
     password = secrets.token_urlsafe(24)
 
     def submit(code, setup=False):
@@ -110,17 +119,51 @@ def test(browser):
     if time.time() % 30 > 27:
         time.sleep(3)
     submit(totp.now(), True)
+    p.once("dialog", lambda d: d.accept())
+    click("Generate recovery codes")
+    click("I saved my codes")
+    assert p.locator("dialog .codes").count() == 0
     click("Add passkey")
     see("1 registered passkey")
     click("Sign out")
     click("Sign in with a passkey")
-    p.get_by_role("heading", name="Our family", exact=True).wait_for()
+    p.get_by_role("heading", name="Family tree", exact=True).wait_for()
     print("PASS registration and passkey login", flush=True)
     click("Import")
     p.locator("#ged").set_input_files("tests/orchard.ged")
     see("2 people · 1 relationships")
     click("Save to archive")
     see("Zoë Orchard")
+    click("Connections")
+    click("Invite another family")
+    p.locator("#comparisonInvite input").fill("Orchard cousins")
+    click("Create private link")
+    private_url = p.locator("#inviteURL").input_value()
+    guest = browser.new_context()
+    g = guest.new_page()
+    g.goto(private_url)
+    g.locator("#compareFile").set_input_files("tests/orchard.ged")
+    g.get_by_text("Review 2 people", exact=False).wait_for()
+    assert "#" not in g.url and g.locator("#sendTree").is_disabled()
+    assert guest.request.get(url + "/api/archive").status == 401
+    g.locator("#consent").check()
+    g.locator("#sendTree").click()
+    g.get_by_text("Comparison shared").wait_for()
+    guest.close()
+    p.keyboard.press("Escape")
+    click("Connections")
+    click("Orchard cousins · Received")
+    see("2 suggestions")
+    see("Shared child Eli Orchard")
+    click("Confirm connection")
+    see("1 suggestion")
+    click("Undo")
+    see("2 suggestions")
+    p.once("dialog", lambda d: d.accept())
+    click("Remove comparison")
+    see("No matches to review.")
+    print("PASS private guest comparison, owner review and deletion", flush=True)
+    click("Family tree")
     p.locator("#list .person", has_text="Zoë Orchard").click()
     p.locator(".focus .person").click()
     see("Show in tree")
@@ -178,10 +221,10 @@ def test(browser):
     p.locator("summary").click()
     see("Folio 17")
     p.keyboard.press("Escape")
-    click("Home")
+    click("Overview")
     for w in [1400, 390, 320]:
         p.set_viewport_size({"width": w, "height": 920})
-        for tab in ["Home", "Family tree", "Photos", "Research", "Import"]:
+        for tab in ["Overview", "Family tree", "Photos", "Research", "Import"]:
             p.locator("nav").get_by_text(tab, exact=True).click()
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
                 w,
@@ -200,7 +243,7 @@ def test(browser):
     see("Invalid or already used")
     time.sleep(31 - time.time() % 30)
     submit(totp.now())
-    p.get_by_role("heading", name="Our family", exact=True).wait_for()
+    p.get_by_role("heading", name="Family tree", exact=True).wait_for()
     data = p.evaluate("async()=> (await fetch('/api/archive')).json()")
     assert "people" in data, list(data)
     assert (
@@ -223,6 +266,23 @@ def test(browser):
     p.locator(".focus .person", has_text="Ana Orchard").click()
     see("Born · Example Bay")
     print("PASS add relative and edit person", flush=True)
+    # Render a large synthetic sibling set in memory without touching the archive.
+    p.evaluate("""() => {
+      db.people=Array.from({length:12},(_,i)=>({id:i+1,name:'Person '+(i+1)}));
+      db.links=[{a:1,b:2,kind:'partner'}];
+      for(let b=3;b<=12;b++) for(const a of [1,2])db.links.push({a,b,kind:'parent'});
+      render('tree',1);
+    }""")
+    for zoom_button in ["−", "+", "Center"]:
+        click(zoom_button)
+        assert p.locator(".chart .union").count() == 1
+        branch = p.locator(".chart .branch")
+        assert branch.count() == 1 and branch.get_attribute("d").count("V") == 11
+        assert p.evaluate("""()=>{const nodes=[...document.querySelectorAll('.node')];
+          const rail=document.querySelector('.branch').getBoundingClientRect();
+          return Math.abs(rail.left-nodes[2].getBoundingClientRect().left-nodes[2].getBoundingClientRect().width/2)<2 &&
+          Math.abs(rail.right-nodes.at(-1).getBoundingClientRect().right+nodes.at(-1).getBoundingClientRect().width/2)<2}""")
+    print("PASS one shared branch for ten children at multiple zoom levels", flush=True)
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",
         flush=True,

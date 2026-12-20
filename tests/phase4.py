@@ -88,6 +88,18 @@ def trial(browser):
     context, a = setup_client(browser, 0)
     assert a("status")["setup"]
     factor, pw = enroll(a)
+    _, guest = setup_client(browser, 0)
+    token = a("connections/invite", {"label": "Example"})["token"]
+    submission = {"token": token, "tree": {"people": [["Example", ""]], "links": []}}
+    guest("connections/submit", submission, 400)
+    submission["consent"] = True
+    guest("connections/submit", submission)
+    guest("connections/submit", submission, 410)
+    guest("connections/list", {}, 401)
+    a("connections/remove", {"family": 1})
+    submission["token"] = a("connections/invite", {"label": "Example"})["token"]
+    a("connections/remove", {"family": 2})
+    guest("connections/submit", submission, 410)
     ged = (
         Path("tests/orchard.ged")
         .read_bytes()
@@ -170,6 +182,8 @@ def trial(browser):
     v("research/1/0/history", status=403)
     v("person", {"name": "Private"}, 403)
     v("family/list", {}, 403)
+    v("connections/list", {}, 403)
+    v("connections/invite", {"label": "Guest"}, 403)
     a("family/share", dict(kind="people", item=1, on=True))
     a("family/share", dict(kind="photos", item=1, on=True))
     visible = v("archive")
