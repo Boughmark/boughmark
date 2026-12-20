@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.4.2-alpha
+
+- Family branches now curve gently at the outer corners. Straight links and shared junctions stay straight so you can follow a child back to their parents.
+- Finer branch lines and slightly stronger partner links improve readability in both light and dark themes.
+- This visual update keeps your saved home person, zoom and generation range. No database migration is required.
+- To upgrade, back up your archive, check out this tag and run `docker compose up -d --build`. Refresh the tree to load the new styling.
+
 ## v0.4.1-alpha
 
 - Set the generation range and adjust zoom with **+** or **−**. Boughmark saves both to your account and opens on your home person at the next sign-in, even on another device.
