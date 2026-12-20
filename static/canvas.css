@@ -306,6 +306,25 @@ body main .workbench .pan {
   width: 34px;
   font-size: 16px;
 }
+.workbench .compact .generation,
+.workbench .compact .node {
+  height: 60px;
+}
+.workbench .compact .node {
+  width: 138px;
+}
+.workbench .compact .node .person {
+  padding: 5px;
+  gap: 6px;
+}
+.workbench .compact .node .person b {
+  font-size: 12px;
+}
+.workbench .compact .node .face {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
 .workbench .node.focus {
   outline: 2px solid #65be98;
   outline-offset: 1px;

@@ -1,5 +1,12 @@
 # Release notes
 
+## v0.5.0-alpha
+
+- The family tree now follows both partners’ families and expands side branches to show more siblings, aunts, uncles, cousins and descendants within your generation range.
+- Wider trees switch to smaller cards. The count shows people in the current branch, including those outside the screen. Choose **Fit tree** for an overview or drag to explore at your preferred zoom.
+- Some side branches stop where they would split a couple. Select a relative to follow their branch. **Home** returns to your saved starting person.
+- This update preserves your archive, home person, zoom and generation range. Back up your archive, check out the tag and run `docker compose up -d --build`.
+
 ## v0.4.2-alpha
 
 - Family branches now curve gently at the outer corners. Straight links and shared junctions stay straight so you can follow a child back to their parents.

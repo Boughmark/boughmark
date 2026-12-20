@@ -86,107 +86,150 @@ ${r.links.length ? "<h3>Related records</h3>" + entries(r.links.map((j) => evide
 }
 let depth = 3,
   autoScale = true;
-// Lay out each household over the space reserved for its descendants.
+// Reserve the direct ancestors first, so a side branch cannot claim them.
 function treeLayout(focus) {
   const seen = new Set(),
-    rows = new Map(),
     cache = new Map();
   function kin(p) {
     if (!cache.has(p.id)) cache.set(p.id, relatives(p.id));
     return cache.get(p.id);
   }
   function claim(list) {
-    return list.filter((x) => x && !seen.has(x.id) && seen.add(x.id));
+    return list.filter((p) => p && !seen.has(p.id) && seen.add(p.id));
   }
   const primary = claim([focus, ...kin(focus).Partners]);
   if (primary.length > 2) [primary[0], primary[1]] = [primary[1], primary[0]];
-  const parents = primary.map((x) => claim(kin(x).Parents));
-  const direct = claim(kin(focus).Children);
-  const siblings = claim(kin(focus).Parents.flatMap((x) => kin(x).Children));
-  function place(p, x, y) {
-    if (!rows.has(y)) rows.set(y, []);
-    rows.get(y).push({ p, x });
+  const levels = [[primary]];
+  for (let i = 0; i < depth; i++) {
+    const parents = levels[0]
+      .flat()
+      .map((p) => claim(kin(p).Parents))
+      .filter((unit) => unit.length);
+    if (!parents.length) break;
+    levels.unshift(parents);
   }
-  function pack(items) {
-    return items.reduce((total, t) => total + t.width, 0);
-  }
-  function position(items, x) {
-    let start = x - pack(items) / 2;
-    for (const item of items) {
-      item.draw(start + item.width / 2);
-      start += item.width;
-    }
-  }
-  function group(members, level, branches) {
-    return {
-      width: Math.max(members.length, pack(branches)),
-      draw(x) {
-        members.forEach((p, i) =>
-          place(p, x + i - (members.length - 1) / 2, level),
-        );
-        position(branches, x);
-      },
-    };
-  }
-  function family(members, level, children) {
-    const rank = (c) =>
-      members.findIndex((m) => m !== focus && kin(c).Parents.includes(m));
-    const kids =
-      level < depth ? children || claim(kin(members[0]).Children) : [];
-    kids.sort((a, b) => rank(a) - rank(b));
-    const households = kids.map((c) => [c, ...claim(kin(c).Partners)]);
-    return group(
-      members,
-      level,
-      households.map((unit) => family(unit, level + 1)),
+  const last = levels.length - 1 + depth;
+  // Walk back down from each ancestor. Keep siblings outside the couple
+  // so each partner's incoming branch stays on its own side.
+  for (let i = 1; i <= last; i++) {
+    const spine = levels[i] || [],
+      next = [],
+      placed = new Set();
+    const direct = new Map();
+    for (const unit of spine)
+      for (const child of unit)
+        for (const parent of kin(child).Parents)
+          direct.set(parent, { child, unit });
+    const above = new Set(levels[i - 1].flat());
+    const pending = spine.filter(
+      (unit) => !unit.some((c) => kin(c).Parents.some((p) => above.has(p))),
     );
-  }
-  const core = family(primary, 0, direct);
-  const sides = siblings.map((s) => family([s, ...claim(kin(s).Partners)], 0));
-  // Keep the focus next to their partner, with the focus's siblings on
-  // the outside of the couple. Otherwise a sibling rail can cut across
-  // the partner's incoming parent line.
-  const at = primary.indexOf(focus);
-  const left = parents.slice(0, at).some((unit) => unit.length);
-  const right = parents.slice(at + 1).some((unit) => unit.length);
-  const split = right ? sides.length : left ? 0 : Math.ceil(sides.length / 2);
-  position([...sides.slice(0, split), core, ...sides.slice(split)], 0);
-
-  // Anchor each parent group above its own children. Separate neighboring
-  // groups only where their cards would overlap.
-  let generation = primary.map((p, i) => ({ child: p, unit: parents[i] }));
-  for (let level = 1; level <= depth && generation.length; level++) {
-    const below = rows.get(1 - level);
-    const blocks = generation
-      .filter((g) => g.unit.length)
-      .map(({ child, unit }) => {
-        const children = below.filter(
-          (n) =>
-            n.p === child || kin(n.p).Parents.some((p) => unit.includes(p)),
-        );
-        const xs = children.map((n) => n.x);
-        return { unit, x: (Math.min(...xs) + Math.max(...xs)) / 2 };
-      });
-    for (let i = 1; i < blocks.length; i++) {
-      const prev = blocks[i - 1],
-        block = blocks[i];
-      block.x = Math.max(
-        block.x,
-        prev.x + (prev.unit.length + block.unit.length) / 2,
-      );
+    let previousChild;
+    const anchors = levels[i - 1].map((family) =>
+      family.map((p) => direct.get(p)).find(Boolean),
+    );
+    // A couple can have ancestral families far apart in the row above.
+    // Branches between those two lines would split the couple. Stop those
+    // branches here until the user focuses on one of those relatives.
+    const enclosed = new Set();
+    let start;
+    anchors.forEach((link, j) => {
+      if (!link) return;
+      if (link.unit === previousChild)
+        for (let k = start + 1; k < j; k++) enclosed.add(k);
+      previousChild = link.unit;
+      start = j;
+    });
+    for (const [j, family] of levels[i - 1].entries()) {
+      const link = anchors[j];
+      if (enclosed.has(j)) continue;
+      const kids = claim(family.flatMap((p) => kin(p).Children));
+      const sides = kids.map((c) => [c, ...claim(kin(c).Partners)]);
+      if (!link) {
+        next.push(...sides);
+        continue;
+      }
+      const { child, unit } = link;
+      while (
+        pending.length &&
+        spine.indexOf(pending[0]) < spine.indexOf(unit)
+      ) {
+        const missing = pending.shift();
+        next.push(missing);
+        placed.add(missing);
+      }
+      const split =
+        unit.length === 1
+          ? Math.ceil(sides.length / 2)
+          : unit[0] === child
+            ? sides.length
+            : 0;
+      next.push(...sides.slice(0, split));
+      if (!placed.has(unit)) {
+        next.push(unit);
+        placed.add(unit);
+      }
+      next.push(...sides.slice(split));
     }
-    generation = [];
-    for (const { unit, x } of blocks) {
-      unit.forEach((p, i) => {
-        place(p, x + i - (unit.length - 1) / 2, -level);
-        if (level < depth)
-          generation.push({ child: p, unit: claim(kin(p).Parents) });
+    // A generation can have an incomplete pedigree on either side.
+    for (const [index, unit] of spine.entries()) {
+      if (placed.has(unit)) continue;
+      const following = spine.slice(index + 1).find((u) => placed.has(u));
+      next.splice(following ? next.indexOf(following) : next.length, 0, unit);
+    }
+    if (!next.length) break;
+    levels[i] = next;
+  }
+  // Center parents over their children. Pack neighboring households as a
+  // single block whenever the desired centers would overlap.
+  const positions = new Map(),
+    rows = [];
+  for (const units of levels.reverse()) {
+    let offset = 0;
+    const blocks = [];
+    for (const unit of units) {
+      const xs = unit
+        .flatMap((p) => kin(p).Children.map((c) => positions.get(c)))
+        .filter(Number.isFinite);
+      const center = offset + (unit.length - 1) / 2;
+      const target = xs.length
+        ? (Math.min(...xs) + Math.max(...xs)) / 2 - center
+        : null;
+      const block = {
+        unit,
+        offset,
+        sum: target ?? 0,
+        n: target === null ? 0 : 1,
+      };
+      blocks.push(block);
+      offset += unit.length;
+    }
+    let previous = null;
+    for (const block of blocks) {
+      if (!block.n) continue;
+      while (previous && previous.sum / previous.n > block.sum / block.n) {
+        block.sum += previous.sum;
+        block.n += previous.n;
+        previous.n = 0;
+        previous = previous.before;
+      }
+      block.before = previous;
+      previous = block;
+    }
+    const row = [];
+    let shift = previous ? previous.sum / previous.n : -(offset - 1) / 2;
+    for (const block of blocks.reverse()) {
+      if (block.n) shift = block.sum / block.n;
+      const { unit } = block;
+      unit.forEach((p, j) => {
+        const x = Math.round((shift + block.offset + j) * 2) / 2;
+        positions.set(p, x);
+        row.push({ p, x });
       });
     }
+    rows.unshift(row.sort((a, b) => a.x - b.x));
   }
-  return [...rows.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([, nodes]) => nodes.sort((a, b) => a.x - b.x));
+  return rows;
 }
 function branchMap(p) {
   const rows = treeLayout(p),
@@ -207,7 +250,7 @@ function branchMap(p) {
  <label class="depth"><select id="depth" aria-label="Generations">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${depth === n ? "selected" : ""}>Up to ${2 * n + 1} generations</option>`).join("")}</select></label>
  <div class="lookup"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input id="find" type="search" autocomplete="off" placeholder="Find a person" aria-label="Find a person" aria-controls="list" aria-expanded="false"><section id="list" hidden></section></div>
  ${btn("new", "Add person", "action")}</div>
- <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="mapExtent"></div><div class="chart" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
+ <div class="pan" tabindex="0" aria-label="Family tree. Scroll or drag to explore"><div class="mapExtent"></div><div class="chart${max - min >= 11 ? " compact" : ""}" data-columns="${max - min + 1}"><svg aria-hidden="true"></svg>${rows.map((nodes) => `<div class="generation">${nodes.map(card).join("")}</div>`).join("")}</div></div>
  <div class="maptools">${person(state.homePerson) ? btn("goHome", "Home") : ""}${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
  </div>`;
 }
@@ -268,9 +311,11 @@ function drawMap(fit = false) {
   const chart = $(".chart"),
     pan = $(".pan");
   if (!chart) return;
-  const step = 178,
+  const compact = chart.classList.contains("compact");
+  const step = compact ? 154 : 178,
     width = Number(chart.dataset.columns) * step + 32;
-  const height = chart.querySelectorAll(".generation").length * 116 + 36;
+  const height =
+    chart.querySelectorAll(".generation").length * (compact ? 108 : 116) + 36;
   const ratio = Math.min(pan.clientWidth / width, pan.clientHeight / height, 1);
   if (autoScale) zoom = Math.max(0.78, ratio);
   if (fit) zoom = ratio;
@@ -323,14 +368,32 @@ function drawMap(fit = false) {
       if (!families.has(key)) families.set(key, { parents, children: [] });
       families.get(key).children.push(child);
     }
-    let lane = 0;
+    // When two runs overlap, the branch travelling right must pass
+    // below its neighbor. Reverse the order for branches travelling left.
+    const lanes = new Map();
+    let lastRight = -Infinity,
+      lane = 0;
+    for (const { parents, children } of families.values()) {
+      const stem = (center(parents[0]) + center(parents.at(-1))) / 2;
+      if (Math.min(stem, center(children[0])) <= lastRight)
+        lane += stem > center(children.at(-1)) ? 1 : -1;
+      else lane = 0;
+      lastRight = Math.max(stem, center(children.at(-1)));
+      lanes.set(children, lane);
+    }
+    const offsets = [...lanes.values()];
+    const minLane = Math.min(0, ...offsets),
+      maxLane = Math.max(0, ...offsets);
     for (const [key, { parents, children }] of families) {
       const p = parents[0],
         bottom = p.offsetTop + p.offsetHeight,
         top = children[0].offsetTop;
       const rail =
         bottom +
-        (top - bottom) * (0.38 + (0.36 * ++lane) / (families.size + 1));
+        (top - bottom) *
+          (0.5 +
+            ((lanes.get(children) - (minLane + maxLane) / 2) * 0.22) /
+              (maxLane - minLane || 1));
       const xs = parents.map(center),
         ys = children.map(center);
       const union = pairs.has(key);

@@ -463,6 +463,31 @@ def test(browser):
             && !branches.some((a,i)=>branches.slice(i+1).some(b=>a.some(x=>b.some(y=>between(x,y)))));
         }""")
     print("PASS partner ancestry stays separate from sibling branches", flush=True)
+    # Grandparents, two sets of parents, a couple and both extended families.
+    p.evaluate("""() => {
+      db.people=Array.from({length:18},(_,i)=>({id:i+1,name:'Relative '+(i+1)}));
+      db.links=[];
+      for (const [a,b,kids] of [[1,2,[5,6]],[3,4,[7,8]],[5,9,[11,12]],
+          [10,8,[13,14]],[6,15,[16]],[7,17,[18]],[12,13,[]]]) {
+        db.links.push({a,b,kind:"partner"});
+        for (const child of kids) for (const parent of [a,b])
+          db.links.push({a:parent,b:child,kind:"parent"});
+      }
+      render('tree',12);
+    }""")
+    p.locator("#depth").select_option("1")
+    assert p.locator(".node").count() == 8
+    for level in ["2", "3", "4"]:
+        p.locator("#depth").select_option(level)
+        assert p.locator(".node").count() == 18
+        assert p.locator(".node.focus").get_attribute("data-id") == "12"
+        assert p.evaluate("""() => [...document.querySelectorAll('.generation')].every(row=>{
+          const cards=[...row.children].map(c=>c.getBoundingClientRect());
+          return cards.every((c,i)=>!i||c.left>cards[i-1].right);
+        })""")
+    print(
+        "PASS partner siblings, aunts, uncles and cousins at wider depths", flush=True
+    )
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",
         flush=True,
