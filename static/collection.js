@@ -187,6 +187,34 @@ function branchMap(p) {
  <div class="maptools">${btn("center", "Center")}${btn("fitTree", "Fit tree")}${btn("smaller", "−")}<output id="scale"></output>${btn("larger", "+")}</div>
  </div>`;
 }
+// Keep each stroke independent. An aligned only child needs no rail or bends.
+// Using fixed layout slots avoids rounding drift between a couple and their child at fractional zoom.
+function horizontal(left, right, y) {
+  return left === right
+    ? ""
+    : `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}"/>`;
+}
+function vertical(x, top, bottom) {
+  return top === bottom
+    ? ""
+    : `<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}"/>`;
+}
+function familyLines(xs, ys, from, bottom, rail, top, union) {
+  const stem = (xs[0] + xs.at(-1)) / 2;
+  let lines = "";
+  if (!union && xs.length > 1) {
+    const join = bottom + 12;
+    for (const x of xs) lines += vertical(x, bottom, join);
+    lines += horizontal(xs[0], xs.at(-1), join);
+    from = join;
+  }
+  if (ys.length === 1 && ys[0] === stem)
+    return lines + vertical(stem, from, top);
+  lines += vertical(stem, from, rail);
+  lines += horizontal(Math.min(stem, ys[0]), Math.max(stem, ys.at(-1)), rail);
+  for (const x of ys) lines += vertical(x, rail, top);
+  return lines;
+}
 function drawMap(fit = false) {
   const chart = $(".chart"),
     pan = $(".pan");
@@ -211,7 +239,7 @@ function drawMap(fit = false) {
     [...chart.querySelectorAll(".node")].map((n) => [+n.dataset.id, n]),
   );
   const path = [];
-  const center = (n) => n.offsetLeft + n.offsetWidth / 2;
+  const center = (n) => +n.dataset.slot * step + 26 + n.offsetWidth / 2;
   const rows = [...chart.querySelectorAll(".generation")];
   const pairs = new Set();
   for (const { a, b, kind } of db.links) {
@@ -223,7 +251,7 @@ function drawMap(fit = false) {
     if (l.nextElementSibling !== r) continue;
     pairs.add([l.dataset.id, r.dataset.id].join(","));
     path.push(
-      `<path class="union" d="M${l.offsetLeft + l.offsetWidth} ${l.offsetTop + l.offsetHeight / 2}H${r.offsetLeft}"/>`,
+      `<g class="union">${horizontal(center(l) + l.offsetWidth / 2, center(r) - r.offsetWidth / 2, l.offsetTop + l.offsetHeight / 2)}</g>`,
     );
   }
   for (let i = 1; i < rows.length; i++) {
@@ -248,30 +276,10 @@ function drawMap(fit = false) {
         (top - bottom) * (0.38 + (0.36 * ++lane) / (families.size + 1));
       const xs = parents.map(center),
         ys = children.map(center);
-      const stem = (xs[0] + xs.at(-1)) / 2;
       const union = pairs.has(key);
-      const join = bottom + 12;
-      let d = "";
-      if (!union && xs.length > 1) {
-        for (const x of xs) d += `M${x} ${bottom}V${join}`;
-        d += `M${xs[0]} ${join}H${xs.at(-1)}`;
-      }
-      const from = union
-        ? p.offsetTop + p.offsetHeight / 2
-        : xs.length > 1
-          ? join
-          : bottom;
-      const left = Math.min(stem, ys[0]),
-        right = Math.max(stem, ys.at(-1));
-      const radius = Math.min(9, (right - left) / 2, (rail - from) / 2);
-      const turn = (x) => (x === left ? radius : x === right ? -radius : 0);
-      const a = ys.includes(stem) ? 0 : turn(stem);
-      d += `M${stem} ${from}V${rail - Math.abs(a)}Q${stem} ${rail} ${stem + a} ${rail}M${left + (left === stem && !a ? 0 : radius)} ${rail}H${right - (right === stem && !a ? 0 : radius)}`;
-      for (const x of ys) {
-        const b = x === stem ? 0 : turn(x);
-        d += `M${x + b} ${rail}Q${x} ${rail} ${x} ${rail + Math.abs(b)}V${top}`;
-      }
-      path.push(`<path class="branch" d="${d}"/>`);
+      const from = union ? p.offsetTop + p.offsetHeight / 2 : bottom;
+      const lines = familyLines(xs, ys, from, bottom, rail, top, union);
+      path.push(`<g class="branch">${lines}</g>`);
     }
   }
   svg.innerHTML = path.join("");

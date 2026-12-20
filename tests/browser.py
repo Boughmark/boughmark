@@ -267,7 +267,10 @@ def test(browser):
     p.locator("select").select_option(label="Zoë Orchard · ABT 1902 #1")
     click("Tag person")
     see("Untag")
+    p.locator(".lens img").evaluate("img => img.decode()")
     click("Zoom in")
+    p.wait_for_function("""() => {const img=document.querySelector(".lens img");
+        return img.width>img.parentElement.clientWidth}""")
     assert p.locator(".lens img").evaluate(
         "img=>img.width>img.parentElement.clientWidth"
     )
@@ -354,7 +357,7 @@ def test(browser):
         click(zoom_button)
         assert p.locator(".chart .union").count() == 1
         branch = p.locator(".chart .branch")
-        assert branch.count() == 1 and branch.get_attribute("d").count("V") == 11
+        assert branch.count() == 1 and branch.locator("line").count() == 12
         assert p.evaluate("""()=>{const nodes=[...document.querySelectorAll('.node')];
           const rail=document.querySelector('.branch').getBoundingClientRect();
           return Math.abs(rail.left-nodes[2].getBoundingClientRect().left-nodes[2].getBoundingClientRect().width/2)<2 &&
@@ -372,6 +375,23 @@ def test(browser):
     print(
         "PASS extended households, compact search, full-width tree and fit", flush=True
     )
+    # The focused sibling's child is centered under a couple. There must be
+    # a single continuous vertical stroke, even when the chart is zoomed.
+    for control in ["Center", "−", "−", "Fit tree", "+"]:
+        click(control)
+        assert p.evaluate("""() => {
+          const lines = [...document.querySelectorAll(".chart svg line")];
+          const child=document.querySelector('.node[data-id="14"]').getBoundingClientRect();
+          const parent=document.querySelector('.node[data-id="3"]').getBoundingClientRect();
+          const segments=[...document.querySelectorAll(".chart .branch")].at(-1).querySelectorAll('line');
+          const line=segments[0].getBoundingClientRect();
+          return segments.length===1 && line.width===0 &&
+            Math.abs(line.left-child.left-child.width/2)<2 &&
+            Math.abs(line.bottom-child.top)<2 &&
+            Math.abs(line.top-parent.top-parent.height/2)<2 &&
+            lines.every(l=>(l.x1.baseVal.value===l.x2.baseVal.value)!==(l.y1.baseVal.value===l.y2.baseVal.value));
+        }""")
+    print("PASS aligned only child and axis-aligned nonempty connectors", flush=True)
     print("PASS one shared branch for ten children at multiple zoom levels", flush=True)
     print(
         "PASS rejected OTP, valid OTP, restart persistence and access checks",

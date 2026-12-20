@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.3.1-alpha
+
+- Fixed a stray line at parent-child junctions. A child centered beneath a couple now connects with one vertical stroke.
+- Draw family branches with separate horizontal and vertical lines. Omit empty segments and keep centers aligned at fractional zoom.
+- Added browser regression checks for centered children and large sibling groups across zoom levels.
+
+Verify a [backup](RECOVERY.md), rebuild with `docker compose up -d --build --wait` and refresh the browser. No database migration or changes to family records are required.
+
 ## v0.3.0-alpha
 
 - Explore a full-window family tree with compact portraits, life years, partner branches, siblings and their descendants. Select up to three, five, seven or nine generations.

@@ -582,7 +582,7 @@ form .action {
   align-items: center;
   margin: 18px 0;
 }
-.branch {
+.tree .branch {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
